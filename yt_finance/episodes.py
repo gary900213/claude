@@ -133,9 +133,37 @@ def load_lessons() -> list[dict]:
 def lesson(t: dict) -> dict:
     card = cards.point_card(t["card_title"], t["points"], PANEL_T)
     segs = [{"who": who, "text": text, "visual": card if i == 0 else None} for i, (who, text) in enumerate(t["lines"])]
+    if t.get("long"):
+        segs.append({"who": "guiye", "text": "想看實際算給你看的完整版，記得到頻道找「賺錢心經完整版」喔！", "visual": None})
     return {
         "id": t["id"], "label": "賺錢心經", "segments": segs, "title": f"{t['title']} #Shorts",
         "description": t["title"] + "\n\n" + "\n".join(f"・{p}" for p in t["points"]) + "\n\n#理財 #投資 #賺錢 #Shorts",
         "tags": ["理財", "投資", "賺錢", "理財觀念", "存錢", "Shorts"],
         "thumb": [(t["card_title"][:8], (255, 255, 255))], "thumb_who": "guiye", "tall": True,
+    }
+
+
+def guide(t: dict) -> dict:
+    """賺錢心經完整版（16:9，有章節）：觀念 → 實際算給你看（程式計算＋圖表）→ 常見誤區 → 今天就能做的事。"""
+    from yt_finance import calc
+
+    lg = t["long"]
+    vals: dict = {}
+    segs: list[dict] = []
+    for chap in lg["chapters"]:
+        spec = chap["card"]
+        if "calc" in spec:
+            img, v = calc.CALCS[spec["calc"]](PANEL_W)
+            vals.update(v)
+        else:
+            img = cards.point_card(spec["points"]["title"], spec["points"]["points"], PANEL_W)
+        for i, (who, text) in enumerate(chap["lines"]):
+            segs.append({"who": who, "text": text.format(**vals), "visual": img if i == 0 else None, "chapter": chap["name"]})
+    points = "\n".join(f"・{p}" for p in t["points"])
+    return {
+        "id": f"guide_{t['id']}", "label": "賺錢心經完整版", "segments": segs, "title": lg["title"],
+        "description": f"{t['card_title']}：{t['title']}\n\n重點整理：\n{points}\n\n"
+                       "影片中的計算與圖表由程式依公式或公開歷史資料（Yahoo Finance）產生，假設條件標示於圖上，僅為示意。",
+        "tags": ["理財", "投資", "賺錢", "理財觀念", "存錢", "複利", "ETF", "定期定額", "財經"],
+        "thumb": [(t["card_title"][:10], (255, 255, 255)), ("實際算給你看", (255, 214, 120))], "thumb_who": "guiye", "tall": False,
     }

@@ -4,6 +4,7 @@
     python -m yt_finance.make macro            # 美國經濟數據解讀（16:9），有新一個月的數據才會做
     python -m yt_finance.make lesson           # 賺錢心經 Shorts（9:16），挑下一個沒發過的
     python -m yt_finance.make lesson --id 009_scam
+    python -m yt_finance.make guide            # 賺錢心經完整版（16:9，有章節與計算圖表）
     加上 --force 可以忽略「已經發布過」的檢查
 """
 from __future__ import annotations
@@ -35,13 +36,14 @@ def output(**kv) -> None:
 
 def build(kind: str, lesson_id: str | None, force: bool) -> dict | None:
     done = {} if force else published()
-    if kind == "lesson":
-        lessons = episodes.load_lessons()
+    if kind in ("lesson", "guide"):
+        lessons = [t for t in episodes.load_lessons() if kind == "lesson" or t.get("long")]
+        key = (lambda t: t["id"]) if kind == "lesson" else (lambda t: f"guide_{t['id']}")
         pick = next((t for t in lessons if t["id"] == lesson_id), None) if lesson_id else next(
-            (t for t in lessons if t["id"] not in done), None)
+            (t for t in lessons if key(t) not in done), None)
         if pick is None:
             sys.exit("賺錢心經題庫已經用完（或找不到指定的 id），請在 yt_finance/lessons/ 新增腳本。")
-        return episodes.lesson(pick)
+        return episodes.lesson(pick) if kind == "lesson" else episodes.guide(pick)
     m = data.market()
     if "^TWII" not in m:
         sys.exit("抓不到台股資料")
@@ -62,7 +64,7 @@ def build(kind: str, lesson_id: str | None, force: bool) -> dict | None:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("kind", choices=["daily", "macro", "lesson"])
+    ap.add_argument("kind", choices=["daily", "macro", "lesson", "guide"])
     ap.add_argument("--id")
     ap.add_argument("--out", default="out/yt_finance")
     ap.add_argument("--force", action="store_true")

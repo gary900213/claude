@@ -5,15 +5,16 @@ on:
     - cron: "41 22 * * 1-5"  # 每日盤勢：台灣時間週二～週六 06:41（美股收盤後）
     - cron: "13 4 * * *"     # 賺錢心經 Shorts：每天台灣時間 12:13
     - cron: "27 1 * * 6"     # 經濟數據：每週六台灣時間 09:27（有新月份數據才會做）
+    - cron: "47 11 * * 0,3"  # 賺錢心經完整版：每週三、週日台灣時間 19:47
   workflow_dispatch:
     inputs:
       kind:
         description: "影片類型"
         type: choice
-        options: [daily, lesson, macro]
+        options: [daily, lesson, guide, macro]
         default: daily
       id:
-        description: "（lesson 才用）指定題目 id，留空 = 下一個"
+        description: "（lesson／guide 才用）指定題目 id，留空 = 下一個"
         required: false
         default: ""
 
@@ -40,6 +41,7 @@ jobs:
             "41 22 * * 1-5") k=daily ;;
             "13 4 * * *") k=lesson ;;
             "27 1 * * 6") k=macro ;;
+            "47 11 * * 0,3") k=guide ;;
             *) k="${{ inputs.kind }}" ;;
           esac
           echo "kind=$k" >> "$GITHUB_OUTPUT"

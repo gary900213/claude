@@ -240,3 +240,43 @@ def hbar(items: list[tuple[str, float]], title: str, size) -> Image.Image:
     ax.grid(axis="x", alpha=0.2)
     ax.set_title(title, fontsize=30, loc="left", weight="bold", color="#28283a", pad=16)
     return _png(fig)
+
+
+def grid_card(title: str, header: list[str], rows: list[list], size, note: str = "") -> Image.Image:
+    """自動調整欄寬的表格。cell 可以是字串，或 (字串, 顏色)。"""
+    w, h = size
+    img, d = _canvas(size)
+    tf = bold_font(int(min(w, h * 1.6) * 0.045))
+    d.text((20, 10), title, font=tf, fill=INK)
+    top = 20 + tf.size * 1.7
+    n = len(rows) + 1
+    rh = min((h - top - (40 if note else 10)) / n, 110)
+    txt = lambda c: c[0] if isinstance(c, tuple) else str(c)
+    size_px = int(rh * 0.52)
+    while size_px > 14:
+        f, fb = font(size_px), bold_font(size_px)
+        widths = [max(fb.getlength(txt(r[i])) for r in [header] + rows) for i in range(len(header))]
+        if sum(widths) + 50 * len(header) <= w - 40:
+            break
+        size_px -= 2
+    gap = (w - 40 - sum(widths)) / len(header)
+    xs, x = [], 20 + gap / 2
+    for cw in widths:
+        xs.append(x)
+        x += cw + gap
+    for r_i, row in enumerate([header] + rows):
+        y = top + r_i * rh
+        if r_i == 0:
+            d.rounded_rectangle((10, y, w - 10, y + rh - 6), 14, fill=(31, 58, 104, 255))
+        elif r_i % 2 == 0:
+            d.rounded_rectangle((10, y, w - 10, y + rh - 6), 14, fill=(236, 233, 226, 255))
+        for c_i, cell in enumerate(row):
+            t = txt(cell)
+            color = (255, 255, 255) if r_i == 0 else (cell[1] if isinstance(cell, tuple) else INK)
+            ft = fb if (r_i == 0 or c_i == 0) else f
+            cx = xs[c_i] + (widths[c_i] - ft.getlength(t)) / 2 if c_i else xs[c_i]
+            d.text((cx, y + (rh - 6 - ft.size) / 2 - 4), t, font=ft, fill=color)
+    if note:
+        nf = font(max(16, int(rh * 0.3)))
+        d.text((20, h - nf.size - 8), note, font=nf, fill=MUTED)
+    return img
