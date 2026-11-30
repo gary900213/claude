@@ -20,12 +20,12 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from yt_calm.make_video import ambient_music, find_font, make_background
+from yt_finance.speech import speak
 
 ROOT = Path(__file__).resolve().parent
 CHAR_DIR = ROOT / "characters" / "png"
 SR = 44100
 FPS = 24
-GAP = 0.35  # 每句之間停頓
 CHANNEL = os.environ.get("YTF_CHANNEL", "龜爺財經小學堂")
 
 # 每個角色的聲音候選：(voice, rate, pitch)。第一個不能用時自動換下一個。
@@ -245,15 +245,35 @@ def read_mono(path: Path) -> np.ndarray:
 
 
 def speech_for(text: str) -> str:
-    """給 TTS 念的版本：把畫面上的符號換成好念的字。"""
-    return (
-        text.replace("%", "趴").replace("～", "到").replace("YoY", "年增率")
-        .replace("S&P", "標普").replace("BTC", "比特幣").replace("ETF", " E T F ")
-    )
+    return speak(text)
+
+
+def normalize(a: np.ndarray, target_db: float = -20.0) -> np.ndarray:
+    """把每句的音量調到差不多（RMS），三個角色聽起來才不會忽大忽小。"""
+    loud = a[np.abs(a) > 0.02]
+    rms = float(np.sqrt(np.mean(loud ** 2))) if loud.size else 0.0
+    if rms < 1e-4:
+        return a
+    g = 10 ** (target_db / 20) / rms
+    return np.clip(a * g, -0.98, 0.98)
+
+
+def gap_before(segments: list[dict], i: int) -> float:
+    """句子之間的停頓：換章節最長，換圖卡次之，換人說話再次之，同一人連續說最短。"""
+    if i == 0:
+        return 0.0
+    prev, cur = segments[i - 1], segments[i]
+    if cur.get("chapter") and cur.get("chapter") != prev.get("chapter"):
+        return 0.9
+    if cur.get("visual") is not None:
+        return 0.65
+    if cur["who"] != prev["who"]:
+        return 0.42
+    return 0.22
 
 
 # ------------------------------------------------------------------ 主流程
-def render(segments: list[dict], label: str, out_dir: Path, tall: bool = False, music_seed: int = 3) -> float:
+def render(segments: list[dict], label: str, out_dir: Path, tall: bool = False, music_seed: int = 3) -> dict:
     L = TALL if tall else WIDE
     out_dir.mkdir(parents=True, exist_ok=True)
     bg = make_background(["#13203b", "#27477a"], (L.w, L.h), music_seed)
@@ -263,16 +283,19 @@ def render(segments: list[dict], label: str, out_dir: Path, tall: bool = False, 
         audio, times, t = [np.zeros(int(0.6 * SR), np.float32)], [], 0.6
         synth_all(segments, work)
         for i, seg in enumerate(segments):
+            g = gap_before(segments, i)
+            audio.append(np.zeros(int(g * SR), np.float32))
+            t += g
             mp3, wav = work / f"s{i}.mp3", work / f"s{i}.wav"
             subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(mp3), "-ac", "1", "-ar", str(SR), str(wav)], check=True)
-            a = read_mono(wav)
+            a = normalize(read_mono(wav))
             nz = np.flatnonzero(np.abs(a) > 0.01)
             if nz.size:
                 a = a[max(nz[0] - 600, 0): nz[-1] + 1500]
             dur = len(a) / SR
             times.append((t, t + dur))
-            audio += [a, np.zeros(int(GAP * SR), np.float32)]
-            t += dur + GAP
+            audio.append(a)
+            t += dur
         audio.append(np.zeros(int(1.8 * SR), np.float32))
         voice = np.concatenate(audio)
         total = len(voice) / SR
@@ -285,12 +308,13 @@ def render(segments: list[dict], label: str, out_dir: Path, tall: bool = False, 
             w.writeframes((np.clip(mix, -1, 1) * 32767).astype(np.int16).tobytes())
 
         # 2. 每句一張底圖
-        visual, concat = None, []
+        visual, concat, chap = None, [], None
         for i, seg in enumerate(segments):
             if seg.get("visual") is not None:
                 visual = seg["visual"]
             f = work / f"f{i:03d}.png"
-            base_frame(L, bg, label, visual, seg).save(f)
+            chap = seg.get("chapter") or chap
+            base_frame(L, bg, f"{label}｜{chap}" if chap else label, visual, seg).save(f)
             start = 0 if i == 0 else times[i][0]
             end = times[i + 1][0] if i + 1 < len(segments) else total
             concat.append(f"file '{f}'\nduration {end - start:.3f}")
@@ -323,7 +347,20 @@ def render(segments: list[dict], label: str, out_dir: Path, tall: bool = False, 
              "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(out_dir / "video.mp4")],
             check=True,
         )
-    return total
+    # YouTube 章節：每個 chapter 第一次出現的時間
+    chapters, seen = [], set()
+    for i, seg in enumerate(segments):
+        c = seg.get("chapter")
+        if c and c not in seen:
+            seen.add(c)
+            chapters.append((0.0 if not chapters else times[i][0], c))
+    return {"total": total, "chapters": chapters}
+
+
+def chapters_text(chapters: list[tuple[float, str]]) -> str:
+    if len(chapters) < 3:
+        return ""
+    return "\n".join(f"{int(t // 60):02d}:{int(t % 60):02d} {name}" for t, name in chapters)
 
 
 def thumbnail(lines: list[tuple[str, tuple[int, int, int]]], who: str, out: Path) -> None:

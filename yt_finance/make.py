@@ -14,8 +14,8 @@ import os
 import sys
 from pathlib import Path
 
-from yt_finance import data, episodes
-from yt_finance.render import render, thumbnail, write_meta
+from yt_finance import daily, data, episodes
+from yt_finance.render import chapters_text, render, thumbnail, write_meta
 
 ROOT = Path(__file__).resolve().parent
 PUBLISHED = ROOT / "published.json"
@@ -46,7 +46,8 @@ def build(kind: str, lesson_id: str | None, force: bool) -> dict | None:
     if "^TWII" not in m:
         sys.exit("抓不到台股資料")
     if kind == "daily":
-        ep = episodes.daily(m, data.institutional())
+        d = m["^TWII"].date
+        ep = daily.daily(m, data.institutional(until=d), data.tw_breadth_sectors(d), data.tw_turnover(d), data.tw_margin(d))
     else:
         mac = data.macro()
         if mac is None:
@@ -72,10 +73,12 @@ def main() -> None:
         return
     out = Path(a.out) / ep["id"]
     print(f"製作：{ep['title']}（{len(ep['segments'])} 句）")
-    total = render(ep["segments"], ep["label"], out, tall=ep["tall"])
+    res = render(ep["segments"], ep["label"], out, tall=ep["tall"])
     thumbnail(ep["thumb"], ep["thumb_who"], out / "thumbnail.jpg")
-    write_meta(out, ep["id"], ep["title"], ep["description"], ep["tags"])
-    print(f"完成：{out}/video.mp4（{total:.0f} 秒）")
+    chap = chapters_text(res["chapters"])
+    desc = ep["description"] + (f"\n\n📌 章節\n{chap}" if chap else "")
+    write_meta(out, ep["id"], ep["title"], desc, ep["tags"])
+    print(f"完成：{out}/video.mp4（{res['total']:.0f} 秒）")
     output(skip="false", dir=str(out))
 
 

@@ -183,3 +183,60 @@ def history_chart(points: list[tuple[str, float]], title: str, size: tuple[int, 
     fig.savefig(buf, format="png", transparent=True)
     plt.close(fig)
     return Image.open(buf).convert("RGBA")
+
+
+def _fig(size):
+    _mpl_font()
+    w, h = size
+    fig, ax = plt.subplots(figsize=(w / 100, h / 100), dpi=100)
+    fig.patch.set_alpha(0)
+    ax.set_facecolor("none")
+    for sp in ("top", "right"):
+        ax.spines[sp].set_visible(False)
+    return fig, ax
+
+
+def _png(fig) -> Image.Image:
+    fig.tight_layout()
+    buf = io.BytesIO()
+    fig.savefig(buf, format="png", transparent=True)
+    plt.close(fig)
+    return Image.open(buf).convert("RGBA")
+
+
+def bar_series(bars: list[tuple[str, float]], title: str, size, unit: str = "") -> Image.Image:
+    """直條圖（例如成交金額），最後一根標出數值，虛線是平均。"""
+    fig, ax = _fig(size)
+    vals = [v for _, v in bars]
+    avg = sum(vals[:-1]) / max(len(vals) - 1, 1)
+    colors = ["#b8c4d9"] * (len(vals) - 1) + ["#d63031" if vals[-1] >= avg else "#1f3a68"]
+    ax.bar(range(len(vals)), vals, color=colors)
+    ax.axhline(avg, color="#f2994a", ls="--", lw=3)
+    ax.text(0, avg, f" 平均 {avg:,.0f}{unit}", color="#f2994a", fontsize=20, va="bottom", weight="bold")
+    ax.annotate(f"{vals[-1]:,.0f}{unit}", (len(vals) - 1, vals[-1]), xytext=(0, 8), textcoords="offset points",
+                ha="center", fontsize=22, weight="bold", color=colors[-1])
+    step = max(1, len(bars) // 6)
+    ax.set_xticks(range(0, len(bars), step), [b[0] for b in bars][::step], fontsize=17, color="#555")
+    ax.tick_params(axis="y", labelsize=17, colors="#555")
+    ax.grid(axis="y", alpha=0.25)
+    ax.set_title(title, fontsize=30, loc="left", weight="bold", color="#28283a", pad=16)
+    return _png(fig)
+
+
+def hbar(items: list[tuple[str, float]], title: str, size) -> Image.Image:
+    """橫條圖（例如類股漲跌幅），紅漲綠跌。"""
+    fig, ax = _fig(size)
+    items = list(reversed(items))
+    vals = [v for _, v in items]
+    ax.barh(range(len(items)), vals, color=["#d63031" if v > 0 else "#18a058" for v in vals], height=0.65)
+    ax.set_yticks(range(len(items)), [n for n, _ in items], fontsize=21, color="#333")
+    ax.axvline(0, color="#888", lw=1.5)
+    span = max(abs(v) for v in vals) or 1
+    for i, v in enumerate(vals):
+        ax.text(v + (span * 0.02 if v >= 0 else -span * 0.02), i, f"{v:+.2f}%", va="center",
+                ha="left" if v >= 0 else "right", fontsize=19, weight="bold", color="#d63031" if v > 0 else "#18a058")
+    ax.set_xlim(-span * 1.35, span * 1.35)
+    ax.tick_params(axis="x", labelsize=16, colors="#777")
+    ax.grid(axis="x", alpha=0.2)
+    ax.set_title(title, fontsize=30, loc="left", weight="bold", color="#28283a", pad=16)
+    return _png(fig)

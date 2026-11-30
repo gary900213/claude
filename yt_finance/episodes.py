@@ -1,6 +1,6 @@
 """三種節目的腳本產生器。全部由真實數據＋固定句型組成，不靠 AI 自由發揮，數字不會亂講。
 
-- daily：每日盤勢（台股、法人、台積電、美股、利率匯率、比特幣、趨勢燈號）
+- daily：每日盤勢（在 daily.py）
 - macro：美國經濟數據解讀（CPI、核心 CPI、就業）
 - lesson：賺錢心經 Shorts（題庫在 lessons/*.json）
 """
@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import datetime as dt
 import json
-import random
 from pathlib import Path
 
 from yt_finance import cards
@@ -63,133 +62,6 @@ CLOSINGS = [
     "投資最重要的不是猜對方向，而是控制好部位，讓自己猜錯的時候也睡得著。",
     "看盤可以，但別讓盤看你。顧好工作和身體，才是最穩的資產。",
 ]
-
-
-def daily(m: dict[str, Series], inst: dict | None) -> dict:
-    tw = m["^TWII"]
-    rnd = random.Random(tw.date.toordinal())
-    segs: list[dict] = []
-    say = lambda who, text, visual=None: segs.append({"who": who, "text": text, "visual": visual})
-
-    # 1. 開場＋總覽表
-    rows = []
-    for sym in ["^TWII", "2330.TW", "^GSPC", "^IXIC", "^SOX", "^TNX", "DX-Y.NYB", "TWD=X", "BTC-USD"]:
-        if sym not in m:
-            continue
-        s = m[sym]
-        if sym == "^TNX":
-            bp = s.diff() * 100
-            rows.append((s.name.replace("美國 10 年期公債殖利率", "美債 10 年殖利率"), f"{s.last:.2f}%", None,
-                         f"{'▲' if bp > 0 else '▼'}{abs(bp):.0f} 基點"))
-        else:
-            rows.append((s.name, fmt(s.last, s.digits), s.change(), md(s.date)))
-    overview = cards.table_card(f"市場總覽　{md(tw.date)}", rows, PANEL_W)
-    say("guiye", rnd.choice([
-        f"各位好，我是龜爺。今天來整理 {mdw(tw.date)} 的市場狀況，先看一下總覽。",
-        f"大家好，龜爺來了。我們一起看看 {mdw(tw.date)} 各個市場的表現。",
-    ]), overview)
-
-    # 2. 台股
-    c = tw.change()
-    say(side(c), f"台股加權指數 {mdw(tw.date)} {move_word(c)} {abs(tw.diff()):,.0f} 點，"
-                 f"{'漲' if c > 0 else '跌'}幅 {abs(c):.2f}%，收在 {tw.last:,.0f} 點{'！' if c > 0 else '。'}",
-        cards.line_chart(tw, PANEL_W))
-    w5 = tw.change(5)
-    other = "kongkong" if c > 0 else "duoduo"
-    say(other, f"拉長來看，最近五個交易日累計{up_down(w5)} {abs(w5):.1f}%。指數目前{rel(tw, 20)} 20 日均線、"
-               f"{rel(tw, 60)} 60 日均線，技術面屬於「{tw.trend()}」格局。")
-
-    # 3. 三大法人
-    if inst:
-        f, t, dlr = inst["foreign"], inst["trust"], inst["dealer"]
-        bs = lambda x: f"{'買超' if x > 0 else '賣超'} {abs(x):,.1f} 億"
-        card = cards.big_card(
-            f"三大法人買賣超　{md(inst['date'])}", f"外資 {bs(f)}", f"投信 {bs(t)}　｜　自營商 {bs(dlr)}",
-            color=color_of(f), size=PANEL_W, extra=[f"三大法人合計 {bs(inst['total'])}"],
-        )
-        when = "" if inst["date"] == tw.date else f"最新公布的 {md(inst['date'])} 資料，"
-        say(side(f), f"籌碼面，{when}外資{bs(f)}元，投信{bs(t)}元，自營商{bs(dlr)}元，三大法人合計{bs(inst['total'])}元。", card)
-        if abs(f) >= 200:
-            say("guiye", f"外資單日{'買' if f > 0 else '賣'}超超過兩百億，金額不算小，可以留意接下來幾天是不是會延續。")
-        elif (f > 0) != (t > 0):
-            say("guiye", "外資跟投信今天方向相反，代表法人之間的看法也有分歧，不用急著下結論。")
-
-    # 4. 台積電
-    if "2330.TW" in m:
-        s = m["2330.TW"]
-        c2 = s.change()
-        say(side(c2), f"權值股台積電{move_word(c2)} {abs(c2):.2f}%，收在 {s.last:,.0f} 元。"
-                      f"台積電占大盤權重很高，它的走勢常常決定台股的方向。", cards.line_chart(s, PANEL_W))
-
-    # 5. 美股
-    us = [m[k] for k in ("^GSPC", "^IXIC", "^DJI", "^SOX") if k in m]
-    if us:
-        spx = us[0]
-        tbl = cards.table_card(f"美股　{md(spx.date)}", [(s.name, fmt(s.last, s.digits), s.change(), "") for s in us], PANEL_W)
-        names = "、".join(f"{s.name}{up_down(s.change())} {abs(s.change()):.2f}%" for s in us[:3])
-        say(side(spx.change()), f"美股方面，{mdw(spx.date)} {names}。", tbl)
-        if "^SOX" in m:
-            sox = m["^SOX"]
-            say(side(sox.change()), f"跟台股連動最緊的費城半導體指數{move_word(sox.change())} {abs(sox.change()):.2f}%，"
-                                    f"近五天累計{up_down(sox.change(5))} {abs(sox.change(5)):.1f}%。")
-
-    # 6. 利率與匯率
-    if "^TNX" in m:
-        tnx = m["^TNX"]
-        bp = tnx.diff() * 100
-        extra = []
-        if "DX-Y.NYB" in m:
-            extra.append(f"美元指數 {m['DX-Y.NYB'].last:.2f}")
-        if "TWD=X" in m:
-            extra.append(f"美元兌台幣 {m['TWD=X'].last:.2f}")
-        card = cards.big_card("美國 10 年期公債殖利率", f"{tnx.last:.2f}%",
-                              f"單日{'上升' if bp > 0 else '下降'} {abs(bp):.0f} 個基點", color=UP if bp > 0 else DOWN,
-                              size=PANEL_W, extra=["　｜　".join(extra)] if extra else None)
-        if bp > 0:
-            say("kongkong", f"要注意的是，美國十年期公債殖利率上升 {abs(bp):.0f} 個基點，來到 {tnx.last:.2f}%。"
-                            "殖利率走高代表資金成本變貴，對高本益比的科技股比較不利。", card)
-        else:
-            say("duoduo", f"好消息是，美國十年期公債殖利率下降 {abs(bp):.0f} 個基點，來到 {tnx.last:.2f}%。"
-                          "資金成本降低，對股市的評價比較友善。", card)
-        if "TWD=X" in m:
-            fx = m["TWD=X"]
-            twd_up = fx.change(5) < 0  # 美元兌台幣下跌 = 台幣升值
-            say("guiye", f"匯率方面，美元兌台幣 {fx.last:.2f}，近五天台幣{'升值' if twd_up else '貶值'}。"
-                         f"台幣{'升值時，通常代表外資資金在流入' if twd_up else '貶值時，常常反映外資資金在流出'}，可以當作輔助觀察。")
-
-    # 7. 比特幣
-    if "BTC-USD" in m:
-        b = m["BTC-USD"]
-        say(side(b.change()), f"加密貨幣方面，比特幣最新報 {b.last:,.0f} 美元，一天{up_down(b.change())} {abs(b.change()):.1f}%，"
-                              f"近二十天累計{up_down(b.change(20))} {abs(b.change(20)):.1f}%。", cards.line_chart(b, PANEL_W))
-
-    # 8. 趨勢燈號＋多空辯論
-    watch = [m[k] for k in ("^TWII", "2330.TW", "^GSPC", "^IXIC", "^SOX", "BTC-USD") if k in m]
-    tbl = cards.table_card("趨勢燈號（收盤價 vs 20、60 日均線）",
-                           [(s.name, s.trend(), s.change(20), "近 20 日") for s in watch], PANEL_W)
-    bulls = [s.name for s in watch if s.trend() == "多頭"]
-    bears = [s.name for s in watch if s.trend() == "空頭"]
-    say("duoduo", (f"我整理了一下趨勢燈號，{'、'.join(bulls)}目前是多頭排列，代表中期趨勢還在往上！" if bulls
-                   else "老實說，今天的趨勢燈號裡沒有一個是完整的多頭排列，我先保守一點。"), tbl)
-    say("kongkong", (f"但是{'、'.join(bears)}已經跌破兩條均線，屬於空頭排列，追價之前要多想一下。" if bears
-                     else "目前沒有市場是空頭排列，不過漲多了也要小心回檔，記得控制部位。"))
-    # 9. 結尾
-    say("guiye", rnd.choice(CLOSINGS) + "以上只是數據整理，不是投資建議，買賣前一定要自己做功課。我們下次見！")
-
-    f_txt = ""
-    if inst and inst["date"] == tw.date:
-        f_txt = f"外資{'買' if inst['foreign'] > 0 else '賣'}超{abs(inst['foreign']):.0f}億"
-    spx_txt = f"美股{up_down(m['^GSPC'].change())}{abs(m['^GSPC'].change()):.1f}%" if "^GSPC" in m else ""
-    head = "　".join(x for x in (f"台股{up_down(c)}{abs(tw.diff()):,.0f}點", f_txt, spx_txt) if x)
-    title = f"【{md(tw.date)} 盤勢】{head}｜多空龜財經"
-    desc_rows = "\n".join(f"・{r[0]}：{r[1]}　{pct(r[2]) if r[2] is not None else r[3]}" for r in rows)
-    desc = f"{mdw(tw.date)} 盤勢整理：台股、三大法人、台積電、美股、美債殖利率、匯率、比特幣一次看。\n\n{desc_rows}\n\n資料來源：Yahoo Finance、臺灣證券交易所"
-    thumb = [(f"台股 {pct(c)}", color_of(c)), (f_txt or f"{tw.last:,.0f} 點", (255, 255, 255)), (f"{md(tw.date)} 盤勢整理", (255, 214, 120))]
-    return {
-        "id": f"daily_{tw.date.isoformat()}", "label": f"{mdw(tw.date)} 盤勢整理", "segments": segs, "title": title,
-        "description": desc, "tags": ["台股", "美股", "盤勢", "外資", "台積電", "比特幣", "財經", "投資", "股市"],
-        "thumb": thumb, "thumb_who": side(c), "tall": False,
-    }
 
 
 # ================================================================== 經濟數據

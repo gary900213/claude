@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import re
 import time
 from dataclasses import dataclass
 
@@ -26,7 +27,19 @@ SYMBOLS = {
     "DX-Y.NYB": ("美元指數", "", 2),
     "TWD=X": ("美元兌台幣", "", 2),
     "BTC-USD": ("比特幣", "美元", 0),
+    "^VIX": ("VIX 恐慌指數", "", 2),
+    "GC=F": ("黃金", "美元", 0),
+    "CL=F": ("原油", "美元", 2),
+    "TSM": ("台積電 ADR", "美元", 2),
+    "NVDA": ("輝達", "美元", 2),
+    "AAPL": ("蘋果", "美元", 2),
+    "MSFT": ("微軟", "美元", 2),
+    "AMZN": ("亞馬遜", "美元", 2),
+    "GOOGL": ("Google", "美元", 2),
+    "META": ("Meta", "美元", 2),
+    "TSLA": ("特斯拉", "美元", 2),
 }
+MEGACAPS = ["NVDA", "AAPL", "MSFT", "AMZN", "GOOGL", "META", "TSLA"]
 
 
 @dataclass
@@ -104,31 +117,122 @@ def market() -> dict[str, Series]:
     out = {}
     for sym in SYMBOLS:
         try:
-            out[sym] = yahoo(sym)
+            out[sym] = yahoo(sym, "1y" if sym == "^TWII" else "6mo")
         except Exception as e:  # 單一商品失敗不影響其他
             print(f"⚠️ {sym}: {e}")
     return out
 
 
-def institutional(max_back: int = 10) -> dict | None:
-    """證交所三大法人買賣超（單位：億元）。從今天往回找最近一個交易日。"""
-    today = dt.datetime.now(dt.timezone(dt.timedelta(hours=8))).date()
+def _twse(path: str, **params) -> dict | None:
+    try:
+        j = _get(f"https://www.twse.com.tw/rwd/zh/{path}", params={**params, "response": "json"}).json()
+    except (RuntimeError, ValueError):
+        return None
+    return j if j.get("stat") == "OK" else None
+
+
+def _num(x: str) -> float:
+    try:
+        return float(re.sub(r"[^\d.\-]", "", x.split("(")[0]))
+    except ValueError:
+        return 0.0
+
+
+def tw_today() -> dt.date:
+    return dt.datetime.now(dt.timezone(dt.timedelta(hours=8))).date()
+
+
+def institutional(days: int = 5, max_back: int = 14, until: dt.date | None = None) -> dict | None:
+    """證交所三大法人買賣超（單位：億元）。回傳最近一天＋最近 days 個交易日的外資序列（算連續買賣超）。"""
+    start = until or tw_today()
+    hist = []
     for k in range(max_back):
-        d = today - dt.timedelta(days=k)
-        try:
-            j = _get(
-                "https://www.twse.com.tw/rwd/zh/fund/BFI82U",
-                params={"type": "day", "dayDate": d.strftime("%Y%m%d"), "response": "json"},
-            ).json()
-        except RuntimeError:
+        d = start - dt.timedelta(days=k)
+        if d.weekday() >= 5:
             continue
-        if j.get("stat") != "OK" or not j.get("data"):
+        j = _twse("fund/BFI82U", type="day", dayDate=d.strftime("%Y%m%d"))
+        if not j or not j.get("data"):
             continue
         net = {row[0]: float(row[3].replace(",", "")) / 1e8 for row in j["data"]}
-        foreign = sum(v for k2, v in net.items() if k2.startswith("外資"))
-        trust = sum(v for k2, v in net.items() if k2.startswith("投信"))
-        dealer = sum(v for k2, v in net.items() if k2.startswith("自營商"))
-        return {"date": d, "foreign": foreign, "trust": trust, "dealer": dealer, "total": foreign + trust + dealer}
+        f = sum(v for k2, v in net.items() if k2.startswith("外資"))
+        t = sum(v for k2, v in net.items() if k2.startswith("投信"))
+        dl = sum(v for k2, v in net.items() if k2.startswith("自營商"))
+        hist.append({"date": d, "foreign": f, "trust": t, "dealer": dl, "total": f + t + dl})
+        if len(hist) >= days:
+            break
+    if not hist:
+        return None
+    out = dict(hist[0])
+    sign = hist[0]["foreign"] > 0
+    streak = 0
+    for h in hist:
+        if (h["foreign"] > 0) != sign:
+            break
+        streak += 1
+    out["foreign_streak"] = streak  # 連續買（或賣）超天數（最多 days 天）
+    out["foreign_5d"] = sum(h["foreign"] for h in hist)
+    out["days"] = len(hist)
+    return out
+
+
+def tw_breadth_sectors(d: dt.date) -> dict | None:
+    """上漲／下跌家數、成交金額、類股漲跌幅。"""
+    ms = _twse("afterTrading/MI_INDEX", date=d.strftime("%Y%m%d"), type="MS")
+    ind = _twse("afterTrading/MI_INDEX", date=d.strftime("%Y%m%d"), type="IND")
+    if not ms:
+        return None
+    out: dict = {"date": d}
+    for t in ms.get("tables", []):
+        title = t.get("title") or ""
+        if "漲跌證券數" in title:
+            rows = {r[0]: r for r in t["data"]}
+            for key, name in (("上漲", "up"), ("下跌", "down"), ("持平", "flat")):
+                row = next((v for k, v in rows.items() if k.startswith(key)), None)
+                if row:
+                    out[name] = int(_num(row[2]))
+                    m = re.search(r"\((\d+)\)", row[2])
+                    if m:
+                        out[name + "_limit"] = int(m[1])
+    if ind:
+        sec = []
+        for t in ind.get("tables", []):
+            if "價格指數(臺灣證券交易所)" not in (t.get("title") or ""):
+                continue
+            for r in t["data"]:
+                name = r[0]
+                if name.endswith("類指數") and not name.startswith(("電子工業", "化學生技醫療", "水泥窯製", "塑膠化工", "機電")):
+                    if "-" == r[4].strip("-") or not re.search(r"\d", r[4]):
+                        continue
+                    pct = _num(r[4])
+                    sec.append((name.replace("類指數", ""), pct))
+        out["sectors"] = sorted(sec, key=lambda x: -x[1])
+    return out
+
+
+def tw_turnover(d: dt.date) -> list[tuple[dt.date, float]]:
+    """每日成交金額（億元），涵蓋本月與上個月。"""
+    out = []
+    first = d.replace(day=1)
+    for m in (first - dt.timedelta(days=1), d):
+        j = _twse("afterTrading/FMTQIK", date=m.strftime("%Y%m01"))
+        if not j:
+            continue
+        for r in j["data"]:
+            y, mo, da = (int(x) for x in r[0].split("/"))
+            out.append((dt.date(y + 1911, mo, da), _num(r[2]) / 1e8))
+    return sorted(x for x in out if x[0] <= d)
+
+
+def tw_margin(d: dt.date) -> dict | None:
+    """融資餘額（億元）與單日增減。"""
+    j = _twse("marginTrading/MI_MARGN", date=d.strftime("%Y%m%d"), selectType="MS")
+    if not j:
+        return None
+    for t in j.get("tables", []):
+        for r in t.get("data", []):
+            if r[0].startswith("融資金額"):
+                prev, now = _num(r[4]) / 1e5, _num(r[5]) / 1e5  # 仟元 → 億元
+                return {"date": d, "balance": now, "change": now - prev}
     return None
 
 
