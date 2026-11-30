@@ -52,6 +52,8 @@ export async function render(el) {
                      value="${esc(inbox0.gmailSenders ?? '')}">
             </div>
             <p data-no-gmail ${inbox0.gmailRead === false ? '' : 'hidden'}>不讀 Gmail 的話，程式不會要求 Gmail 權限，只用來接收 Apple Pay 感應和簡訊。</p>
+            <label class="switch-row"><input type="checkbox" id="cloud-backup" ${inbox0.backupEnabled ? 'checked' : ''}>
+              <span>每天自動備份到 Google 雲端硬碟（換手機也能還原；Google 會多要求雲端硬碟權限）</span></label>
             <button class="btn block" type="button" data-act="gen">產生並複製程式碼</button>
             <textarea id="gmail-code" class="code-area" readonly rows="4" hidden aria-label="程式碼"></textarea>
           </li>
@@ -73,7 +75,7 @@ export async function render(el) {
 
       <div class="shortcut-box" data-shortcut-box hidden>
         <h3>📲 Apple Pay 感應時自動記帳</h3>
-        <p>捷徑要送到這個網址（已經帶好密鑰）：</p>
+        <p>捷徑要送到這個網址（已經帶好密鑰）。<b>換新手機時</b>，在新手機的上面第 5 步貼上這個網址，就能連到同一個收件匣、從 Google 還原資料。</p>
         <div class="copy-box"><code data-copy-src data-shortcut-url></code><button class="btn small" type="button" data-copy>複製</button></div>
         <ol>
           <li>「捷徑」App → 下方「<b>自動化</b>」→ 右上「＋」→ 選「<b>交易</b>」。</li>
@@ -284,6 +286,7 @@ export async function render(el) {
     } else if (act === 'gen') {
       const code = await generateGmailScript(el.querySelector('#gmail-senders').value, {
         readGmail: el.querySelector('#gmail-read').checked,
+        backup: el.querySelector('#cloud-backup').checked,
       });
       const area = el.querySelector('#gmail-code');
       area.value = code;

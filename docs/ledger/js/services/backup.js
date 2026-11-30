@@ -24,9 +24,14 @@ function download(filename, content, mime) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/** 完整備份的內容（匯出檔、雲端備份共用） */
+export async function buildBackup() {
+  return { app: 'ledger', version: BACKUP_VERSION, exportedAt: new Date().toISOString(), ...(await loadAll()) };
+}
+
 export async function exportJSON() {
-  const data = await loadAll();
-  const payload = { app: 'ledger', version: BACKUP_VERSION, exportedAt: new Date().toISOString(), ...data };
+  const payload = await buildBackup();
+  const data = payload;
   download(`記帳本備份-${todayStr()}.json`, JSON.stringify(payload, null, 2), 'application/json');
   await db.put('meta', { key: 'lastExportAt', value: Date.now() });
   return data.transactions.length;

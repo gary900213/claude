@@ -29,6 +29,9 @@ export const getTransaction = (id) => db.get('transactions', id);
 
 export const deleteTransaction = (id) => db.remove('transactions', id);
 
+/** 復原剛刪掉的紀錄（原封不動放回去） */
+export const restoreTransaction = (tx) => db.put('transactions', tx);
+
 export const getAllTransactions = () => db.getAll('transactions');
 
 /** fromMonth 到 toMonth（含）之間的全部紀錄 */

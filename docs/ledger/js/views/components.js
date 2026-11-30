@@ -59,13 +59,28 @@ export function groupedList(groups, cats, { showTotals = false, showYear = false
 export const emptyState = (text) => `<p class="empty">${esc(text)}</p>`;
 
 let toastTimer;
-export function toast(message) {
+/**
+ * 畫面下方的提示。action：{ label, run } 會在提示上放一個按鈕（例如「復原」），提示也會停久一點。
+ */
+export function toast(message, { action } = {}) {
   const el = document.getElementById('toast');
   if (!el) return;
-  el.textContent = message;
+  el.replaceChildren(document.createTextNode(message));
+  if (action) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'toast-action';
+    btn.textContent = action.label;
+    btn.addEventListener('click', async () => {
+      el.classList.remove('show');
+      await action.run();
+    }, { once: true });
+    el.append(btn);
+  }
+  el.classList.toggle('has-action', Boolean(action));
   el.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+  toastTimer = setTimeout(() => el.classList.remove('show'), action ? 5000 : 2200);
 }
 
 /** 類別顏色：同一個類別在每張圖都是同一個顏色 */

@@ -1,10 +1,10 @@
 // 新增／編輯一筆紀錄。金額用畫面上的記帳鍵盤輸入，可以直接算加減。
-import { addTransaction, deleteTransaction, getTransaction, updateTransaction } from '../services/ledger.js';
+import { addTransaction, deleteTransaction, getTransaction, restoreTransaction, updateTransaction } from '../services/ledger.js';
 import { addCategory, listCategories } from '../services/categories.js';
 import { formatAmount, todayStr } from '../domain/format.js';
 import { evalAmount, hasOperator, pressKey } from '../domain/amount.js';
 import { MAX_NOTE, ValidationError } from '../domain/validate.js';
-import { goBack } from '../router.js';
+import { goBack, refresh } from '../router.js';
 import { learnCategory, removePending } from '../services/inbox.js';
 import { categoryDialog, categoryGrid, confirmDialog, emptyState, esc, subHeader, toast } from './components.js';
 
@@ -166,7 +166,16 @@ export async function render(el, ctx) {
     } else if (e.target.closest('[data-act="delete"]')) {
       if (!(await confirmDialog('確定要刪除這筆紀錄嗎？', { ok: '刪除', danger: true }))) return;
       await deleteTransaction(tx.id);
-      toast('已刪除');
+      toast('已刪除', {
+        action: {
+          label: '復原',
+          run: async () => {
+            await restoreTransaction(tx);
+            toast('已復原');
+            refresh();
+          },
+        },
+      });
       goBack('#home');
     }
   });

@@ -30,7 +30,10 @@ export const KEEP_DAYS = 30;
  * - doGet：記帳本來拿新交易（暫存的交易，加上 readGmail 時 Gmail 裡的刷卡通知）
  * readGmail 為 false 時，程式碼完全不碰 Gmail，Google 也不會要求 Gmail 權限。
  */
-export function buildAppsScript({ key, query, readGmail = true }) {
+export const KEEP_BACKUPS = 30;
+export const BACKUP_FOLDER = '記帳本備份';
+
+export function buildAppsScript({ key, query, readGmail = true, backup = false }) {
   const gmail = readGmail
     ? `
   GmailApp.search(QUERY, 0, 100).forEach(function (thread) {
@@ -45,7 +48,7 @@ export function buildAppsScript({ key, query, readGmail = true }) {
     });
   });`
     : '';
-  return `// 記帳本的收件匣：${readGmail ? '讀取 Gmail 裡的刷卡通知，並' : ''}接收 iPhone 捷徑送來的 Apple Pay 交易。
+  return `// 記帳本的收件匣：${readGmail ? '讀取 Gmail 裡的刷卡通知，並' : ''}接收 iPhone 捷徑送來的 Apple Pay 交易${backup ? '；每天把記帳資料備份到你的 Google 雲端硬碟' : ''}。
 // 要有正確的 KEY 才能讀寫。${readGmail ? `只會回傳符合 QUERY 的信件開頭 ${MAX_CHARS} 個字。` : ''}
 // 這段程式是記帳本自動產生的，請不要把網址或 KEY 給別人。
 const KEY = ${JSON.stringify(key)};
@@ -55,7 +58,9 @@ ${readGmail ? `const QUERY = ${JSON.stringify(query)};\nconst MAX_CHARS = ${MAX_
 function doGet(e) {
   const p = (e && e.parameter) || {};
   if (p.key !== KEY) return reply({ ok: false, error: 'key' });
-  const since = Number(p.since) || 0;
+${backup ? `  if (p.action === 'backups') return reply({ ok: true, backups: listBackups() });
+  if (p.action === 'backup') return reply({ ok: true, data: readBackup(p.id) });
+` : ''}  const since = Number(p.since) || 0;
   const items = [];${gmail}
   const saved = PropertiesService.getScriptProperties().getProperties();
   Object.keys(saved).forEach(function (k) {
@@ -72,7 +77,8 @@ function doPost(e) {
   const p = (e && e.parameter) || {};
   if (p.key !== KEY) return reply({ ok: false, error: 'key' });
   const raw = (e.postData && e.postData.contents) || '';
-  let data;
+${backup ? `  if (p.action === 'backup') return reply(saveBackup(raw));
+` : ''}  let data;
   try {
     data = JSON.parse(raw);
   } catch (err) {
@@ -99,13 +105,65 @@ function doPost(e) {
   return reply({ ok: true });
 }
 
-function reply(obj) {
+${backup ? `// ---------- 雲端備份：存在你自己的 Google 雲端硬碟「${BACKUP_FOLDER}」資料夾 ----------
+const FOLDER = ${JSON.stringify(BACKUP_FOLDER)};
+const KEEP_BACKUPS = ${KEEP_BACKUPS};
+
+function backupFolder() {
+  const found = DriveApp.getFoldersByName(FOLDER);
+  return found.hasNext() ? found.next() : DriveApp.createFolder(FOLDER);
+}
+
+function backupFiles(folder) {
+  const files = [];
+  const it = folder.getFiles();
+  while (it.hasNext()) files.push(it.next());
+  files.sort(function (a, b) { return b.getName() < a.getName() ? -1 : 1; });
+  return files;
+}
+
+// 同一天只留一份（覆蓋），總共保留最近 KEEP_BACKUPS 份
+function saveBackup(raw) {
+  let data;
+  try {
+    data = JSON.parse(raw);
+  } catch (err) {
+    return { ok: false, error: 'format' };
+  }
+  if (!data || data.app !== 'ledger') return { ok: false, error: 'format' };
+  const folder = backupFolder();
+  const name = 'ledger-' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd') + '.json';
+  const same = folder.getFilesByName(name);
+  if (same.hasNext()) same.next().setContent(raw);
+  else folder.createFile(name, raw, 'application/json');
+  backupFiles(folder).slice(KEEP_BACKUPS).forEach(function (f) { f.setTrashed(true); });
+  return { ok: true, name: name };
+}
+
+function listBackups() {
+  return backupFiles(backupFolder()).map(function (f) {
+    return { id: f.getId(), name: f.getName(), size: f.getSize(), updated: f.getLastUpdated().getTime() };
+  });
+}
+
+// 只讀得到備份資料夾裡的檔案
+function readBackup(id) {
+  const folder = backupFolder();
+  const file = DriveApp.getFileById(String(id));
+  const parents = file.getParents();
+  while (parents.hasNext()) {
+    if (parents.next().getId() === folder.getId()) return JSON.parse(file.getBlob().getDataAsString());
+  }
+  throw new Error('not a backup');
+}
+
+` : ''}function reply(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
 
 // 第一次部署前先執行這個函式一次，讓 Google 詢問需要的權限
 function authorize() {
-  ${readGmail ? 'GmailApp.search(QUERY, 0, 1);\n  ' : ''}PropertiesService.getScriptProperties().getKeys();
+  ${readGmail ? 'GmailApp.search(QUERY, 0, 1);\n  ' : ''}${backup ? 'backupFolder();\n  ' : ''}PropertiesService.getScriptProperties().getKeys();
 }
 `;
 }
