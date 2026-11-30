@@ -25,7 +25,7 @@ test('parseDateText', () => {
 
 test('parseInboxItem：JSON 與純文字', () => {
   const a = parseInboxItem('{"amount":"NT$85.00","merchant":"7-ELEVEN 信義門市","time":"2026-11-17 08:01"}', 'k1');
-  assert.deepEqual(a, { key: 'k1', amount: 85, merchant: '7-ELEVEN 信義門市', date: '2026-11-17' });
+  assert.deepEqual(a, { key: 'k1', amount: 85, merchant: '7-ELEVEN 信義門市', date: '2026-11-17', via: 'tap' });
   const b = parseInboxItem('星巴克 NT$150', 'k2');
   assert.equal(b.amount, 150);
   assert.equal(b.merchant, '星巴克');
@@ -105,7 +105,32 @@ test('parseNotice：各種刷卡通知寫法（範例文字，非真實銀行格
 
 test('parseInboxItem：留言是刷卡通知全文時也能解析', () => {
   const item = parseInboxItem('您的信用卡於11/17在全家便利商店消費NT$85', 'g9', '2026-11-17');
-  assert.deepEqual(item, { key: 'g9', amount: 85, merchant: '全家便利商店', date: '2026-11-17' });
+  assert.deepEqual(item, { key: 'g9', amount: 85, merchant: '全家便利商店', date: '2026-11-17', via: 'notice' });
   assert.equal(guessCategory(item.merchant, {}, cats), 'food');
   assert.equal(parseInboxItem('刷退通知：您於11/10在ABC消費NT$500已刷退', 'g10'), null);
+});
+
+test('捷徑轉送的簡訊 {"text": …} 當成通知解析', () => {
+  const item = parseInboxItem(JSON.stringify({ text: '您的信用卡於11/17在全家消費NT$85' }), 'p1', '2026-11-17');
+  assert.deepEqual(item, { key: 'p1', amount: 85, merchant: '全家', date: '2026-11-17', via: 'notice' });
+});
+
+test('findDuplicate：同一天同金額、一個感應一個通知才算同一筆', async () => {
+  const { findDuplicate } = await import('../../docs/ledger/js/domain/inbox.js');
+  const existing = [
+    { id: 'a', date: '2026-11-17', amount: 85, via: 'tap' },
+    { id: 'b', date: '2026-11-17', amount: 120, via: 'notice', paired: true },
+  ];
+  const notice = { date: '2026-11-17', amount: 85, via: 'notice' };
+  assert.equal(findDuplicate(notice, existing)?.id, 'a');
+  assert.equal(findDuplicate({ ...notice, via: 'tap' }, existing), null, '同管道的兩筆是兩次消費');
+  assert.equal(findDuplicate({ ...notice, amount: 86 }, existing), null);
+  assert.equal(findDuplicate({ ...notice, date: '2026-11-16' }, existing), null);
+  assert.equal(findDuplicate({ date: '2026-11-17', amount: 120, via: 'tap' }, existing), null, '已配對過的不再配對');
+  assert.equal(findDuplicate({ date: '2026-11-17', amount: 85 }, existing), null, '不知道管道的不比對');
+});
+
+test('toTransaction 記下管道', () => {
+  const t = toTransaction({ amount: 85, merchant: '全家', date: '2026-11-17', via: 'tap' }, 'food', { today: '2026-11-17', now: 1, uid: () => 'x' });
+  assert.equal(t.via, 'tap');
 });

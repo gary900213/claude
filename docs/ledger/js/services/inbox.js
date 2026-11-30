@@ -9,7 +9,7 @@
 //   inboxPending     [item, ...]  沒帶到金額、等你補記的交易
 //   merchantCategory { 商店鍵: 類別 id }  你改過的分類，下次同一家店自動套用
 import * as db from '../storage/db.js';
-import { guessCategory, merchantKey, parseInboxItem, parseInboxText, toTransaction } from '../domain/inbox.js';
+import { findDuplicate, guessCategory, merchantKey, parseInboxItem, parseInboxText, toTransaction } from '../domain/inbox.js';
 import { todayStr } from '../domain/format.js';
 import { buildAppsScript, buildQuery, isAppsScriptUrl } from '../domain/gmail.js';
 
@@ -45,6 +45,7 @@ export function importItems(items) {
     const result = { added: 0, pending: 0, skipped: 0 };
     const meta = t.objectStore('meta');
     const cats = t.objectStore('categories').getAll();
+    const existingReq = t.objectStore('transactions').getAll();
     const seenReq = meta.get('inboxSeen');
     const learnedReq = meta.get('merchantCategory');
     const pendingReq = meta.get('inboxPending');
@@ -55,6 +56,8 @@ export function importItems(items) {
       const learned = learnedReq.result?.value ?? {};
       const pending = pendingReq.result?.value ?? [];
       const txs = t.objectStore('transactions');
+      // 用來比對「同一筆從兩個管道進來」的紀錄（只看自動記帳的）
+      const auto = existingReq.result.filter((x) => x.source === 'applepay' && x.via);
       let now = Date.now();
       for (const item of items) {
         if (!item || seen.has(item.key)) {
@@ -68,13 +71,23 @@ export function importItems(items) {
           result.pending += 1;
           continue;
         }
+        const twin = findDuplicate({ ...item, date: item.date ?? today }, auto);
+        if (twin) {
+          // 已經從另一個管道記過了：標記配對，不再記一次
+          twin.paired = true;
+          txs.put(twin);
+          result.merged = (result.merged ?? 0) + 1;
+          continue;
+        }
         const categoryId = guessCategory(item.merchant, learned, cats.result);
         if (!categoryId) {
           pending.push(item);
           result.pending += 1;
           continue;
         }
-        txs.put(toTransaction(item, categoryId, { today, now: now++, uid: db.uid }));
+        const tx = toTransaction(item, categoryId, { today, now: now++, uid: db.uid });
+        txs.put(tx);
+        auto.push(tx);
         result.added += 1;
       }
       meta.put({ key: 'inboxSeen', value: seenList.slice(-SEEN_LIMIT) });
@@ -95,11 +108,17 @@ function randomKey() {
 }
 
 /** 產生要貼到 Google Apps Script 的程式碼（同時記住 KEY 和寄件人設定） */
-export async function generateGmailScript(senders) {
+export async function generateGmailScript(senders, { readGmail = true } = {}) {
   const cur = await getInbox();
   const gmailKey = cur.gmailKey || randomKey();
-  await setInbox({ gmailKey, gmailSenders: String(senders ?? '').trim() });
-  return buildAppsScript({ key: gmailKey, query: buildQuery(senders) });
+  await setInbox({ gmailKey, gmailSenders: String(senders ?? '').trim(), gmailRead: readGmail });
+  return buildAppsScript({ key: gmailKey, query: buildQuery(senders), readGmail });
+}
+
+/** 給 iPhone 捷徑用的網址（已經帶好 KEY）；還沒設定好 Google 收件匣時回傳 null */
+export async function shortcutUrl() {
+  const inbox = await getInbox();
+  return inbox.gmailUrl && inbox.gmailKey ? `${inbox.gmailUrl}?key=${encodeURIComponent(inbox.gmailKey)}` : null;
 }
 
 async function setInbox(patch) {
