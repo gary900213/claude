@@ -2,6 +2,7 @@
 import { ensureDefaults } from './services/categories.js';
 import { generateDue } from './services/recurring.js';
 import { syncAll } from './services/inbox.js';
+import { cloudBackup } from './services/cloud.js';
 import { refresh, startRouter } from './router.js';
 import { confirmDialog, esc, toast } from './views/components.js';
 import './views/install.js'; // 盡早開始接收「可以安裝」的通知
@@ -65,6 +66,16 @@ async function runInbox() {
   }
 }
 
+/** 每天自動備份到 Google 雲端硬碟（有開啟才會做；失敗不打擾使用者，下次再試） */
+async function runCloudBackup() {
+  if (PREVIEW || !navigator.onLine) return;
+  try {
+    await cloudBackup();
+  } catch (err) {
+    console.warn('雲端備份失敗', err);
+  }
+}
+
 /** 自動記入到期的固定收支；有新紀錄就重畫目前頁面 */
 async function runRecurring({ rerender }) {
   try {
@@ -97,13 +108,13 @@ async function main() {
   }
   await runRecurring({ rerender: false });
   startRouter(view);
-  runInbox();
+  runInbox().then(runCloudBackup);
 
   // App 一直開著跨過午夜、或從背景切回來時，再檢查一次
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
       runRecurring({ rerender: true });
-      runInbox();
+      runInbox().then(runCloudBackup);
     }
   });
 

@@ -86,3 +86,57 @@ test('Apps Script：捷徑 POST 的交易會被記帳本讀到；不讀 Gmail �
   const later = JSON.parse(ctx.doGet({ parameter: { key: 'k9', since: String(out.items[1].date) } }).text);
   assert.equal(later.items.length, 0, '已拿過的不再給');
 });
+
+test('Apps Script：雲端備份存到 Google 雲端硬碟、同一天覆蓋、只讀得到備份資料夾', () => {
+  const code = buildAppsScript({ key: 'kb', query: buildQuery(''), readGmail: false, backup: true });
+  assert.ok(code.includes('DriveApp'));
+  assert.ok(!buildAppsScript({ key: 'kb', query: '', readGmail: false }).includes('DriveApp'), '沒勾備份就不要求雲端硬碟權限');
+  // 假的雲端硬碟
+  const files = new Map();
+  let nextId = 1;
+  const folder = {
+    getId: () => 'F',
+    getFiles: () => { const list = [...files.values()].filter((f) => !f.trashed); let i = 0; return { hasNext: () => i < list.length, next: () => list[i++] }; },
+    getFilesByName: (n) => { const list = [...files.values()].filter((f) => !f.trashed && f.name === n); let i = 0; return { hasNext: () => i < list.length, next: () => list[i++] }; },
+    createFile: (name, content) => {
+      const id = `id${nextId++}`;
+      const f = { id, name, content, trashed: false, getId: () => id, getName: () => f.name, getSize: () => f.content.length,
+        getLastUpdated: () => new Date(0), setContent: (c) => { f.content = c; }, setTrashed: (t) => { f.trashed = t; },
+        getParents: () => { let done = false; return { hasNext: () => !done, next: () => { done = true; return folder; } }; },
+        getBlob: () => ({ getDataAsString: () => f.content }) };
+      files.set(id, f);
+      return f;
+    },
+  };
+  let day = '2026-12-01';
+  const ctx = {
+    DriveApp: {
+      getFoldersByName: () => { let done = false; return { hasNext: () => !done, next: () => { done = true; return folder; } }; },
+      createFolder: () => folder,
+      getFileById: (id) => files.get(id) ?? (() => { throw new Error('no'); })(),
+    },
+    Utilities: { formatDate: () => day },
+    Session: { getScriptTimeZone: () => 'Asia/Taipei' },
+    PropertiesService: { getScriptProperties: () => ({ getProperties: () => ({}), getKeys: () => [], setProperty() {}, deleteProperty() {} }) },
+    LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+    ContentService: { MimeType: { JSON: 'json' }, createTextOutput: (text) => ({ text, setMimeType() { return this; } }) },
+  };
+  vm.createContext(ctx);
+  vm.runInContext(code, ctx);
+  const post = (body, key = 'kb') => JSON.parse(ctx.doPost({ parameter: { key, action: 'backup' }, postData: { contents: body } }).text);
+  const get = (params) => JSON.parse(ctx.doGet({ parameter: { key: 'kb', ...params } }).text);
+  assert.equal(post('{"app":"ledger","n":1}', 'bad').ok, false);
+  assert.equal(post('not json').ok, false);
+  assert.equal(post('{"app":"other"}').ok, false);
+  assert.equal(post('{"app":"ledger","n":1}').ok, true);
+  assert.equal(post('{"app":"ledger","n":2}').ok, true);
+  assert.equal(get({ action: 'backups' }).backups.length, 1, '同一天覆蓋');
+  day = '2026-12-02';
+  post('{"app":"ledger","n":3}');
+  const list = get({ action: 'backups' }).backups;
+  assert.deepEqual(list.map((b) => b.name), ['ledger-2026-12-02.json', 'ledger-2026-12-01.json'], '新到舊');
+  assert.equal(get({ action: 'backup', id: list[1].id }).data.n, 2);
+  // 超過 30 份會丟到垃圾桶
+  for (let i = 3; i <= 40; i++) { day = `2027-01-${String(i - 2).padStart(2, '0')}`; post('{"app":"ledger"}'); }
+  assert.equal(get({ action: 'backups' }).backups.length, 30);
+});

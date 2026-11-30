@@ -389,6 +389,8 @@ h1, h2, h3 { margin: 0; }
 .status-list { list-style: none; margin: 0; padding: 0; }
 .status-list li { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; font-size: .9rem; }
 .status-list li + li { border-top: 1px solid var(--line); }
+.status-list li > span:first-child { flex: none; }
+.status-list li > span:last-child { text-align: right; }
 .status-list .ok { color: var(--income); font-weight: 600; }
 .status-list .error { color: var(--danger); text-align: right; }
 .steps { margin-top: 10px; }
@@ -510,5 +512,12 @@ body:has(.page-budget, .page-recurring, .page-applepay) .fab { display: none; }
   background: #1f2330; color: #fff; font-size: .9rem; transition: opacity .2s, transform .2s;
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
+.toast.has-action.show { pointer-events: auto; display: flex; align-items: center; gap: 12px; }
+.toast-action {
+  border: 0; background: transparent; color: #a5b4fc; font-weight: 700; cursor: pointer; padding: 4px 2px;
+}
+.cloud-box { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.cloud-box h3 { font-size: .95rem; }
+.cloud-box .section-head { margin-bottom: 0; }
 
 @media (prefers-reduced-motion: reduce) { .toast { transition: none; } }

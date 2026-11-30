@@ -9,6 +9,9 @@ import {
 } from '../services/categories.js';
 import { getAllTransactions } from '../services/ledger.js';
 import { exportCSV, exportJSON, getLastExportAt, importJSON } from '../services/backup.js';
+import {
+  cloudBackup, cloudBackupEnabled, cloudConnected, getLastCloudBackupAt, listCloudBackups, restoreCloudBackup,
+} from '../services/cloud.js';
 import { getBudgets } from '../services/budget.js';
 import { generateDue, listRules } from '../services/recurring.js';
 import { getInbox } from '../services/inbox.js';
@@ -63,6 +66,7 @@ export async function render(el) {
         <label class="btn">匯入備份<input type="file" accept=".json,application/json" data-act="import" hidden></label>
       </div>
       <p class="hint">資料只存在這個瀏覽器裡，清除瀏覽器資料或換手機前，請先「匯出備份」。CSV 可以用 Excel 開啟。</p>
+      <div class="cloud-box" data-cloud></div>
     </section>
 
     <section class="card about">
@@ -93,7 +97,70 @@ export async function render(el) {
   let counts = new Map();
   let editing = null; // 正在編輯的類別；null = 新增
 
+  async function paintCloud() {
+    const box = el.querySelector('[data-cloud]');
+    const [enabled, connected, last] = await Promise.all([cloudBackupEnabled(), cloudConnected(), getLastCloudBackupAt()]);
+    box.innerHTML = enabled
+      ? `<div class="section-head"><h3>☁️ Google 雲端備份</h3></div>
+         <p class="hint">每天打開記帳本時自動備份到你的 Google 雲端硬碟「記帳本備份」資料夾，保留最近 30 天。${
+           last ? `上次備份：${new Date(last).toLocaleString('zh-TW')}` : '還沒有備份過。'
+         }</p>
+         <div class="btn-row">
+           <button class="btn" type="button" data-act="cloud-backup">立即備份</button>
+           <button class="btn" type="button" data-act="cloud-restore">從 Google 還原</button>
+         </div>`
+      : `<p class="hint">☁️ 想要<b>每天自動備份到 Google 雲端硬碟</b>、換手機也能還原？到「<a href="#applepay">刷卡自動記帳</a>」產生 Google 程式碼時勾選「每天自動備份」。</p>
+         ${connected ? '<div class="btn-row"><button class="btn" type="button" data-act="cloud-restore">從 Google 還原</button></div>' : ''}`;
+  }
+
+  async function openRestore() {
+    let backups;
+    try {
+      backups = await listCloudBackups();
+    } catch (err) {
+      toast(err.message);
+      return;
+    }
+    if (!backups?.length) {
+      toast('Google 雲端硬碟裡還沒有備份');
+      return;
+    }
+    const d = document.createElement('dialog');
+    d.className = 'sheet';
+    d.innerHTML = `
+      <form method="dialog">
+        <h2>從 Google 還原</h2>
+        <p class="hint">選一份備份，會<b>取代</b>這支手機上目前的所有資料。</p>
+        <ul class="cat-rows">
+          ${backups
+            .map(
+              (b) => `<li class="cat-row"><span class="cat-row-name">${esc(b.name.replace(/^ledger-|\.json$/g, ''))}
+                 <small>${Math.max(1, Math.round(b.size / 1024))} KB・${new Date(b.updated).toLocaleString('zh-TW')}</small></span>
+                 <button class="btn small" type="button" data-restore="${esc(b.id)}">還原</button></li>`,
+            )
+            .join('')}
+        </ul>
+        <div class="btn-row"><button class="btn" value="cancel">取消</button></div>
+      </form>`;
+    document.body.append(d);
+    d.addEventListener('close', () => d.remove());
+    d.addEventListener('click', async (e) => {
+      const id = e.target.closest('[data-restore]')?.dataset.restore;
+      if (!id) return;
+      const ok = await confirmDialog('用這份備份取代目前所有的資料嗎？', { ok: '取代並還原', danger: true });
+      if (!ok) return;
+      d.close();
+      await act(async () => {
+        const r = await restoreCloudBackup(id);
+        await generateDue();
+        toast(`已還原 ${r.transactions} 筆紀錄`);
+      });
+    });
+    d.showModal();
+  }
+
   async function refresh() {
+    paintCloud();
     const [allCats, txs, lastExport, budgets, rules, inbox] = await Promise.all([
       listCategories({ includeHidden: true }),
       getAllTransactions(),
@@ -212,6 +279,14 @@ export async function render(el) {
         break;
       case 'export-csv':
         await act(exportCSV, '已匯出 CSV');
+        break;
+      case 'cloud-backup':
+        t.disabled = true;
+        await act(() => cloudBackup({ force: true }), '已備份到 Google 雲端硬碟');
+        t.disabled = false;
+        break;
+      case 'cloud-restore':
+        await openRestore();
         break;
     }
   });

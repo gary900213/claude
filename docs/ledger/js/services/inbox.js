@@ -108,11 +108,11 @@ function randomKey() {
 }
 
 /** 產生要貼到 Google Apps Script 的程式碼（同時記住 KEY 和寄件人設定） */
-export async function generateGmailScript(senders, { readGmail = true } = {}) {
+export async function generateGmailScript(senders, { readGmail = true, backup = false } = {}) {
   const cur = await getInbox();
   const gmailKey = cur.gmailKey || randomKey();
-  await setInbox({ gmailKey, gmailSenders: String(senders ?? '').trim(), gmailRead: readGmail });
-  return buildAppsScript({ key: gmailKey, query: buildQuery(senders), readGmail });
+  await setInbox({ gmailKey, gmailSenders: String(senders ?? '').trim(), gmailRead: readGmail, backupEnabled: backup });
+  return buildAppsScript({ key: gmailKey, query: buildQuery(senders), readGmail, backup });
 }
 
 /** 給 iPhone 捷徑用的網址（已經帶好 KEY）；還沒設定好 Google 收件匣時回傳 null */
@@ -121,20 +121,33 @@ export async function shortcutUrl() {
   return inbox.gmailUrl && inbox.gmailKey ? `${inbox.gmailUrl}?key=${encodeURIComponent(inbox.gmailKey)}` : null;
 }
 
-async function setInbox(patch) {
+export async function setInbox(patch) {
   const cur = await getInbox();
   const next = { ...cur, ...patch };
   await db.put('meta', { key: 'inbox', value: next });
   return next;
 }
 
+/**
+ * 儲存 Google 收件匣網址。也接受帶 ?key= 的網址（捷徑網址／連線網址）：
+ * 在新手機上貼上它，就能連到同一個收件匣，不用重新產生程式碼。
+ */
 export async function saveGmailUrl(url) {
-  const value = String(url ?? '').trim();
+  let value = String(url ?? '').trim();
+  let pastedKey = null;
+  const q = value.indexOf('?');
+  if (q >= 0) {
+    pastedKey = new URLSearchParams(value.slice(q + 1)).get('key');
+    value = value.slice(0, q);
+  }
   if (value && !isAppsScriptUrl(value)) {
     throw new Error('網址不對：要用部署後的「網頁應用程式」網址，開頭是 https://script.google.com/macros/s/，結尾是 /exec');
   }
   const cur = await getInbox();
-  if (value && !cur.gmailKey) throw new Error('請先按「產生程式碼」，把程式碼貼到 Google 再部署');
+  if (pastedKey) await setInbox({ gmailKey: pastedKey });
+  if (value && !pastedKey && !cur.gmailKey) {
+    throw new Error('請先按「產生程式碼」，把程式碼貼到 Google 再部署；在新手機上請貼上舊手機的「連線網址」');
+  }
   // 第一次設定時從昨天開始抓，不會一口氣匯入一個月前的通知
   const d = new Date();
   d.setDate(d.getDate() - 1);
