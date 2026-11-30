@@ -403,6 +403,9 @@ h1, h2, h3 { margin: 0; }
 .text-input:focus, .code-area:focus { outline: 2px solid var(--primary); outline-offset: -1px; }
 .test-result { margin: 8px 0 0; font-size: .9rem; font-weight: 500; }
 .test-result:empty { display: none; }
+.plain-list { margin: 6px 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 4px; font-size: .9rem; }
+.shortcut-box { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.shortcut-box h3 { margin-top: 0; }
 .pending-row { display: flex; align-items: center; gap: 8px; padding: 8px 0; }
 .pending-row + .pending-row { border-top: 1px solid var(--line); }
 .hint.error { color: var(--danger); }

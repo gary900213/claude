@@ -1,7 +1,7 @@
 // 刷卡自動記帳：Gmail 刷卡通知（推薦）、iPhone 捷徑 + Gist、文字檔匯入、補記、測試解析。
 import {
   forgetMerchant, generateGmailScript, getInbox, getLearned, getPending, importFileText, removePending,
-  saveGistId, saveGmailUrl, syncAll,
+  saveGistId, saveGmailUrl, shortcutUrl, syncAll,
 } from '../services/inbox.js';
 import { listCategories } from '../services/categories.js';
 import { formatAmount, todayStr } from '../domain/format.js';
@@ -31,22 +31,33 @@ export async function render(el) {
     </section>
 
     <section class="card guide">
-      <div class="section-head"><h2>方法一：Gmail 刷卡通知 <span class="badge">推薦</span></h2></div>
-      <p>網購、實體刷卡、Apple Pay 全部抓得到，<b>不用設定 iPhone 捷徑</b>。Google 會在雲端幫你讀刷卡通知信，只要設定一次。</p>
+      <div class="section-head"><h2>方法一：Google 收件匣 <span class="badge">推薦</span></h2></div>
+      <p>在你自己的 Google 帳號放一個小程式當收件匣，<b>不需要 GitHub</b>。它可以：</p>
+      <ul class="plain-list">
+        <li>📧 讀 <b>Gmail 刷卡通知</b>：網購、實體刷卡都抓得到，不用設定捷徑</li>
+        <li>📲 接收 <b>Apple Pay 感應</b>：刷完捷徑自動送過來（設定好收件匣後再加）</li>
+        <li>💬 接收<b>刷卡簡訊</b>：銀行只發簡訊的話，用捷徑轉送過來</li>
+      </ul>
+      <p>同一筆 Apple Pay 如果感應和通知信都收到，只會記一次。</p>
       <details class="steps" ${inbox0.gmailUrl ? '' : 'open'}>
-        <summary>${inbox0.gmailUrl ? '已設定，點這裡重新設定' : '開始設定（約 3 分鐘）'}</summary>
+        <summary>${inbox0.gmailUrl ? '已設定，點這裡重新設定或更新程式' : '開始設定（約 3 分鐘）'}</summary>
         <ol>
-          <li>在銀行 App 或網銀開啟「<b>Email 刷卡通知</b>」，寄到你的 Gmail。</li>
           <li>
-            銀行通知信的寄件人（選填，建議填，只會讀這些寄件人的信；不填就找主旨有「刷卡、消費、交易」的信）：
-            <input id="gmail-senders" class="text-input" autocomplete="off" placeholder="例如 notice@bank.com.tw"
-                   value="${esc(inbox0.gmailSenders ?? '')}">
+            <label class="switch-row"><input type="checkbox" id="gmail-read" ${inbox0.gmailRead === false ? '' : 'checked'}>
+              <span>讀取 Gmail 刷卡通知</span></label>
+            <div data-gmail-only ${inbox0.gmailRead === false ? 'hidden' : ''}>
+              <p>先在銀行開啟「<b>Email 刷卡通知</b>」寄到 Gmail。銀行通知信的寄件人（選填，建議填，只會讀這些寄件人的信；不填就找主旨有「刷卡、消費、交易」的信）：</p>
+              <input id="gmail-senders" class="text-input" autocomplete="off" placeholder="例如 notice@bank.com.tw"
+                     value="${esc(inbox0.gmailSenders ?? '')}">
+            </div>
+            <p data-no-gmail ${inbox0.gmailRead === false ? '' : 'hidden'}>不讀 Gmail 的話，程式不會要求 Gmail 權限，只用來接收 Apple Pay 感應和簡訊。</p>
             <button class="btn block" type="button" data-act="gen">產生並複製程式碼</button>
             <textarea id="gmail-code" class="code-area" readonly rows="4" hidden aria-label="程式碼"></textarea>
           </li>
-          <li>用收通知的 Gmail 帳號打開 <span class="mono">script.google.com</span> →「<b>新專案</b>」，刪掉原本的內容，貼上程式碼，按儲存。</li>
-          <li>上方函式選單選 <span class="mono">authorize</span> →「<b>執行</b>」，依指示允許讀取 Gmail。看到「Google 尚未驗證這個應用程式」時，點「進階」→「前往」；這是你自己的程式，只有你能執行。</li>
-          <li>右上「<b>部署</b>」→「新增部署作業」→ 類型選「<b>網頁應用程式</b>」：執行身分「<b>我</b>」、誰可以存取「<b>所有人</b>」→ 部署，複製「網頁應用程式網址」（結尾是 <span class="mono">/exec</span>）。</li>
+          <li>打開 <span class="mono">script.google.com</span>（讀 Gmail 的話，用收通知的帳號）→「<b>新專案</b>」，刪掉原本的內容，貼上程式碼，按儲存。</li>
+          <li>上方函式選單選 <span class="mono">authorize</span> →「<b>執行</b>」，依指示允許權限。看到「Google 尚未驗證這個應用程式」時，點「進階」→「前往」；這是你自己的程式，只有你能執行。</li>
+          <li>右上「<b>部署</b>」→「新增部署作業」→ 類型選「<b>網頁應用程式</b>」：執行身分「<b>我</b>」、誰可以存取「<b>所有人</b>」→ 部署，複製「網頁應用程式網址」（結尾是 <span class="mono">/exec</span>）。
+            <br><small class="muted">更新程式時（例如改了寄件人）：貼上新的程式碼儲存後，選「部署 → 管理部署作業」→ 鉛筆圖示 → 版本選「<b>新版本</b>」→ 部署，網址不會變。</small></li>
           <li>
             貼到這裡：
             <form data-gmail-form novalidate>
@@ -56,8 +67,23 @@ export async function render(el) {
             </form>
           </li>
         </ol>
-        <p>「所有人」的意思是：拿到這個網址和程式裡的密鑰才能讀，而且只讀得到符合條件的刷卡通知信開頭，讀不到你其他的信。網址不要給別人。</p>
+        <p>「所有人」的意思是：要有這個網址和程式裡的密鑰才能讀寫，而且只拿得到刷卡相關的資料，讀不到你其他的信。網址不要給別人。</p>
       </details>
+
+      <div class="shortcut-box" data-shortcut-box hidden>
+        <h3>📲 Apple Pay 感應時自動記帳</h3>
+        <p>捷徑要送到這個網址（已經帶好密鑰）：</p>
+        <div class="copy-box"><code data-copy-src data-shortcut-url></code><button class="btn small" type="button" data-copy>複製</button></div>
+        <ol>
+          <li>「捷徑」App → 下方「<b>自動化</b>」→ 右上「＋」→ 選「<b>交易</b>」。</li>
+          <li>勾選要記帳的卡片，選「<b>立即執行</b>」→ 下一步 →「新增空白捷徑」。</li>
+          <li>加入動作「<b>取得 URL 內容</b>」，網址貼上上面複製的網址。</li>
+          <li>點動作展開：方法選 <b>POST</b>；要求本文選 <b>JSON</b>，新增兩個「文字」欄位：
+            <span class="mono">amount</span> 值選「捷徑輸入」的<b>金額</b>、<span class="mono">merchant</span> 值選「捷徑輸入」的<b>商家</b>。</li>
+          <li>完成。之後感應付款，打開記帳本就記好了。</li>
+        </ol>
+        <p class="muted">銀行只發刷卡簡訊的話：自動化改選「<b>訊息</b>」（寄件人選銀行、立即執行），一樣加「取得 URL 內容」，要求本文 JSON 只放一個欄位 <span class="mono">text</span>，值選「捷徑輸入」。</p>
+      </div>
     </section>
 
     <section class="card">
@@ -69,8 +95,8 @@ export async function render(el) {
     </section>
 
     <section class="card guide">
-      <div class="section-head"><h2>方法二：iPhone 捷徑</h2></div>
-      <p>銀行只發<b>簡訊</b>通知，或想在 Apple Pay <b>感應付款</b>時就記帳，用這個方法。需要 GitHub 帳號。</p>
+      <div class="section-head"><h2>其他方式：GitHub Gist</h2></div>
+      <p>不想用 Google 的話，也可以用 GitHub Gist 當收件匣，或存成 iCloud 文字檔再匯入。設定比較多步。</p>
       <details class="steps">
         <summary>展開設定步驟</summary>
         <form class="gist-form" data-gist-form novalidate>
@@ -131,13 +157,17 @@ export async function render(el) {
     el.querySelector('[data-api-url]').textContent =
       `https://api.github.com/gists/${inbox.gistId || '〔Gist ID〕'}/comments`;
 
+    const url = await shortcutUrl();
+    el.querySelector('[data-shortcut-box]').hidden = !url;
+    el.querySelector('[data-shortcut-url]').textContent = url ?? '';
+
     const line = (name, configured, error) =>
       `<li><span>${name}</span><span class="${error ? 'error' : configured ? 'ok' : 'muted'}">${
         error ? `失敗：${esc(error)}` : configured ? '已連接' : '未設定'
       }</span></li>`;
     statusEl.innerHTML =
-      line('Gmail 刷卡通知', Boolean(inbox.gmailUrl), inbox.gmailUrl && inbox.gmailError) +
-      line('iPhone 捷徑（Gist）', Boolean(inbox.gistId), inbox.gistId && inbox.lastError) +
+      line('Google 收件匣', Boolean(inbox.gmailUrl), inbox.gmailUrl && inbox.gmailError) +
+      (inbox.gistId ? line('GitHub Gist', true, inbox.lastError) : '') +
       (inbox.lastSyncAt ? `<li><span>上次同步</span><span class="muted">${new Date(inbox.lastSyncAt).toLocaleString('zh-TW')}</span></li>` : '');
 
     el.querySelector('[data-pending-card]').hidden = !pending.length;
@@ -223,6 +253,11 @@ export async function render(el) {
     if (await sync()) toast('連接成功！之後打開記帳本就會自動記帳');
   });
 
+  el.querySelector('#gmail-read').addEventListener('change', (e) => {
+    el.querySelector('[data-gmail-only]').hidden = !e.target.checked;
+    el.querySelector('[data-no-gmail]').hidden = e.target.checked;
+  });
+
   el.querySelector('[data-gist-form]').addEventListener('submit', async (e) => {
     e.preventDefault();
     try {
@@ -243,7 +278,9 @@ export async function render(el) {
       await sync();
       t.disabled = false;
     } else if (act === 'gen') {
-      const code = await generateGmailScript(el.querySelector('#gmail-senders').value);
+      const code = await generateGmailScript(el.querySelector('#gmail-senders').value, {
+        readGmail: el.querySelector('#gmail-read').checked,
+      });
       const area = el.querySelector('#gmail-code');
       area.value = code;
       area.hidden = false;

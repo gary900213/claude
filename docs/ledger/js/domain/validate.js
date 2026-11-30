@@ -144,6 +144,8 @@ export function validateBackup(data) {
       ...v.value,
       ...(typeof t.recurringId === 'string' ? { recurringId: t.recurringId } : {}),
       ...(t.source === 'applepay' ? { source: 'applepay' } : {}),
+      ...(t.via === 'tap' || t.via === 'notice' ? { via: t.via } : {}),
+      ...(t.paired === true ? { paired: true } : {}),
       createdAt,
       updatedAt: Number.isFinite(t.updatedAt) ? t.updatedAt : createdAt,
     });

@@ -52,19 +52,38 @@ export function parseInboxItem(raw, key, today = localToday()) {
       if (isIgnored(toHalfWidth(text))) return null;
       if (looksLikeNotice(text)) {
         const n = parseNotice(text, today);
-        return n ? { key: key ?? `h${hashText(text)}`, ...n } : null;
+        return n ? { key: key ?? `h${hashText(text)}`, ...n, via: 'notice' } : null;
       }
       obj = { merchant: text.replace(/(NT)?\$?\s*\d[\d,.]*\s*(元|TWD)?/i, '').trim(), amount: text };
     }
   }
   if (!obj || typeof obj !== 'object') return null;
+  // 捷徑轉送的簡訊全文：{"text": "您的信用卡於…消費NT$85"}
+  if (typeof obj.text === 'string' && obj.amount == null) {
+    return parseInboxItem(obj.text, key ?? `h${hashText(obj.text)}`, today);
+  }
   const merchant = String(obj.merchant ?? obj.name ?? '').trim().slice(0, 100);
   return {
     key: key ?? String(obj.id ?? `h${hashText(JSON.stringify(obj))}`),
     amount: parseAmountText(obj.amount),
     merchant,
     date: parseDateText(obj.time ?? obj.date),
+    via: 'tap',
   };
+}
+
+/**
+ * 同一筆消費從兩個管道進來時（Apple Pay 感應一次、銀行通知信又一次），只記一次。
+ * 條件：同一天、同金額、一個是感應（tap）一個是通知（notice），而且對方還沒配對過。
+ * existing：已經記過的紀錄（含 via、paired）。回傳配對到的那一筆，沒有就回傳 null。
+ */
+export function findDuplicate(item, existing) {
+  if (!item?.via || !item.amount || !item.date) return null;
+  return (
+    existing.find(
+      (e) => e.via && e.via !== item.via && !e.paired && e.date === item.date && e.amount === item.amount,
+    ) ?? null
+  );
 }
 
 function localToday() {
@@ -220,6 +239,7 @@ export function toTransaction(item, categoryId, { today, now, uid }) {
     date: item.date ?? today,
     note: item.merchant || 'Apple Pay',
     source: 'applepay',
+    ...(item.via ? { via: item.via } : {}),
     createdAt: now,
     updatedAt: now,
   };
