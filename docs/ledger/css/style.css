@@ -410,6 +410,58 @@ h1, h2, h3 { margin: 0; }
 .pending-row + .pending-row { border-top: 1px solid var(--line); }
 .hint.error { color: var(--danger); }
 
+/* ---------- iPhone 設定圖解 ---------- */
+.ios-flow { list-style: none; margin: 0 0 12px; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; }
+.ios-flow li {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center;
+  padding: 10px 6px; border-radius: 12px; background: var(--primary-soft); font-size: .8rem; min-width: 0;
+}
+.ios-flow li b { font-size: .82rem; }
+.ios-flow li small { color: var(--muted); font-size: .72rem; }
+.ios-flow-ico { font-size: 1.4rem; }
+.ios-flow li:not(:last-child)::after {
+  content: '→'; position: absolute; right: -15px; top: 50%; transform: translateY(-50%);
+  color: var(--primary); font-weight: 700; z-index: 1;
+}
+@media (max-width: 520px) {
+  .ios-flow { grid-template-columns: 1fr; gap: 14px; }
+  .ios-flow li { flex-direction: row; justify-content: flex-start; gap: 10px; text-align: left; flex-wrap: wrap; }
+  .ios-flow li small { flex-basis: 100%; padding-left: 2.2rem; margin-top: -4px; }
+  .ios-flow li:not(:last-child)::after { content: '↓'; right: auto; left: 50%; top: auto; bottom: -15px; transform: translateX(-50%); }
+}
+.ios-steps { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; margin-top: 10px; }
+.ios-step { margin: 0; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.ios-step figcaption { font-size: .82rem; line-height: 1.5; }
+.ios-num {
+  display: inline-grid; place-items: center; width: 1.4em; height: 1.4em; margin-right: 4px;
+  border-radius: 50%; background: var(--primary); color: #fff; font-size: .75rem;
+}
+.ios-phone {
+  position: relative; display: flex; flex-direction: column; min-height: 250px; max-width: 100%;
+  border: 5px solid var(--text); border-radius: 22px; background: var(--bg); font-size: .66rem;
+}
+.ios-status { display: flex; justify-content: space-between; padding: 4px 10px 0; font-size: .55rem; font-weight: 600; }
+.ios-title { padding: 6px 10px 4px; font-size: .85rem; font-weight: 700; }
+.ios-body { position: relative; flex: 1; display: flex; flex-direction: column; gap: 4px; padding: 0 8px 8px; }
+.ios-row, .ios-field {
+  display: flex; align-items: center; gap: 4px; padding: 5px 6px; border-radius: 7px; background: var(--card);
+}
+.ios-row span:nth-last-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ios-right { color: var(--muted); }
+.ios-ico { font-size: .8rem; }
+.ios-field { flex-direction: column; align-items: stretch; gap: 0; padding: 3px 6px; }
+.ios-k { color: var(--muted); font-size: .55rem; }
+.ios-v { overflow-wrap: anywhere; font-weight: 600; }
+.ios-label { color: var(--muted); font-size: .55rem; margin-top: 4px; }
+.ios-next { margin-top: auto; align-self: flex-end; color: var(--primary); font-weight: 600; }
+.ios-search { padding: 5px 6px; border-radius: 7px; background: var(--line); color: var(--muted); }
+.ios-plus { position: absolute; top: -26px; right: 8px; font-size: 1.1rem; color: var(--primary); padding: 0 6px; border-radius: 6px; }
+.ios-empty { margin: auto; color: var(--muted); }
+.ios-tabs { display: flex; justify-content: space-around; padding: 6px 0 0; border-top: 1px solid var(--line); }
+.ios-tabs span { padding: 2px 4px; border-radius: 6px; }
+.ios-toast { margin: 6px auto; padding: 4px 8px; border-radius: 999px; background: var(--text); color: var(--bg); font-size: .6rem; }
+.ios-phone .hot { outline: 2px solid var(--expense); outline-offset: 1px; }
+
 /* ---------- 首頁提示卡片 ---------- */
 .install-card p, .notice-card p { margin: 0; font-size: .9rem; }
 .notice-card { border: 1px solid var(--warn); }
