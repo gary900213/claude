@@ -8,6 +8,7 @@ import { formatAmount, todayStr } from '../domain/format.js';
 import { guessCategory, parseInboxItem } from '../domain/inbox.js';
 import { goBack } from '../router.js';
 import { setPrefill } from './edit.js';
+import { fillGuideUrl, iosGuideHtml } from './iosguide.js';
 import { catMap, confirmDialog, esc, subHeader, toast } from './components.js';
 
 const TEMPLATE = '{"amount":"〔金額〕","merchant":"〔商家〕","time":"〔目前日期〕"}';
@@ -145,7 +146,9 @@ export async function render(el) {
       <div class="section-head"><h2>記住的商店分類</h2></div>
       <p class="hint">改過自動記帳紀錄的類別後，同一家店（含其他分店）之後會自動用這個類別。</p>
       <ul class="cat-rows" data-learned></ul>
-    </section>`;
+    </section>
+
+    ${iosGuideHtml()}`;
 
   const statusEl = el.querySelector('[data-status]');
 
@@ -160,6 +163,7 @@ export async function render(el) {
     const url = await shortcutUrl();
     el.querySelector('[data-shortcut-box]').hidden = !url;
     el.querySelector('[data-shortcut-url]').textContent = url ?? '';
+    fillGuideUrl(el, url);
 
     const line = (name, configured, error) =>
       `<li><span>${name}</span><span class="${error ? 'error' : configured ? 'ok' : 'muted'}">${
