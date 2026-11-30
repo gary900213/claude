@@ -1,0 +1,185 @@
+"""畫面中間的圖卡：走勢圖、行情表、大數字卡、重點卡。台灣習慣：紅漲綠跌。"""
+from __future__ import annotations
+
+import io
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+from matplotlib import font_manager
+from PIL import Image, ImageDraw
+
+from yt_finance.data import Series
+from yt_finance.render import _fp, bold_font, font, wrap
+
+UP = (214, 48, 49)
+DOWN = (24, 140, 74)
+FLAT = (90, 90, 100)
+INK = (40, 40, 52)
+MUTED = (110, 112, 125)
+
+_mpl_ready = False
+
+
+def _mpl_font() -> None:
+    global _mpl_ready
+    if not _mpl_ready:
+        font_manager.fontManager.addfont(_fp())
+        name = font_manager.FontProperties(fname=_fp()).get_name()
+        plt.rcParams.update({"font.family": [name, "DejaVu Sans"], "axes.unicode_minus": False})
+        _mpl_ready = True
+
+
+def color_of(x: float) -> tuple[int, int, int]:
+    return UP if x > 0.005 else DOWN if x < -0.005 else FLAT
+
+
+def hexc(c) -> str:
+    return "#%02x%02x%02x" % c
+
+
+def fmt(v: float, digits: int) -> str:
+    return f"{v:,.{digits}f}"
+
+
+def pct(x: float) -> str:
+    return f"{'▲' if x > 0 else '▼' if x < 0 else ''}{abs(x):.2f}%"
+
+
+def line_chart(s: Series, size: tuple[int, int], days: int = 66, title: str | None = None) -> Image.Image:
+    """近三個月走勢＋20 / 60 日均線。"""
+    _mpl_font()
+    w, h = size
+    fig, ax = plt.subplots(figsize=(w / 100, h / 100), dpi=100)
+    fig.patch.set_alpha(0)
+    ax.set_facecolor("none")
+    closes = s.closes
+    ma = lambda n: [sum(closes[max(0, i - n + 1): i + 1]) / len(closes[max(0, i - n + 1): i + 1]) for i in range(len(closes))]
+    x = list(range(len(closes)))[-days:]
+    ax.plot(x, closes[-days:], color="#1f3a68", lw=4, label="收盤")
+    ax.plot(x, ma(20)[-days:], color="#f2994a", lw=2.5, ls="--", label="20 日均線")
+    ax.plot(x, ma(60)[-days:], color="#9b51e0", lw=2.5, ls=":", label="60 日均線")
+    ax.fill_between(x, closes[-days:], min(closes[-days:]) * 0.995, color="#1f3a68", alpha=0.06)
+    c = color_of(s.change())
+    ax.scatter([x[-1]], [closes[-1]], s=160, color=hexc(c), zorder=5)
+    ax.annotate(fmt(s.last, s.digits), (x[-1], closes[-1]), xytext=(-12, 18), textcoords="offset points",
+                ha="right", fontsize=26, color=hexc(c), weight="bold")
+    ticks = x[:: max(1, len(x) // 5)]
+    ax.set_xticks(ticks, [s.dates[i].strftime("%m/%d") for i in ticks], fontsize=18, color="#555")
+    ax.tick_params(axis="y", labelsize=18, colors="#555")
+    for sp in ("top", "right"):
+        ax.spines[sp].set_visible(False)
+    ax.grid(axis="y", alpha=0.25)
+    ax.legend(loc="best", fontsize=17, framealpha=0.8, ncol=3)
+    ax.set_title(title or f"{s.name}　近三個月", fontsize=30, loc="left", weight="bold", color="#28283a", pad=16)
+    fig.tight_layout()
+    buf = io.BytesIO()
+    fig.savefig(buf, format="png", transparent=True)
+    plt.close(fig)
+    return Image.open(buf).convert("RGBA")
+
+
+def _canvas(size) -> tuple[Image.Image, ImageDraw.ImageDraw]:
+    img = Image.new("RGBA", size, (0, 0, 0, 0))
+    return img, ImageDraw.Draw(img)
+
+
+def table_card(title: str, rows: list[tuple[str, str, float | None, str]], size: tuple[int, int]) -> Image.Image:
+    """rows: (名稱, 數值字串, 漲跌幅 %, 備註)。"""
+    w, h = size
+    img, d = _canvas(size)
+    tf = bold_font(int(min(w, h * 1.6) * 0.045))
+    d.text((20, 10), title, font=tf, fill=INK)
+    top = 20 + tf.size * 1.6
+    rh = min((h - top - 10) / max(len(rows), 1), 110)
+    f = font(int(rh * 0.56))
+    fb = bold_font(int(rh * 0.56))
+    for i, (name, val, chg, note) in enumerate(rows):
+        y = top + i * rh
+        if i % 2 == 0:
+            d.rounded_rectangle((10, y, w - 10, y + rh - 6), 14, fill=(236, 233, 226, 255))
+        cy = y + (rh - 6 - f.size) / 2 - 4
+        d.text((30, cy), name, font=f, fill=INK)
+        d.text((w * 0.52 - fb.getlength(val), cy), val, font=fb, fill=INK)
+        if chg is not None:
+            t = pct(chg)
+            d.text((w * 0.78 - fb.getlength(t), cy), t, font=fb, fill=color_of(chg))
+        if note:
+            nf = font(int(rh * 0.42))
+            d.text((w * 0.82, cy + 4), note, font=nf, fill=MUTED)
+    return img
+
+
+def big_card(title: str, big: str, sub: str, color=INK, size=(1300, 640), extra: list[str] | None = None) -> Image.Image:
+    w, h = size
+    img, d = _canvas(size)
+    tf = bold_font(int(min(w, h * 1.6) * 0.055))
+    d.text(((w - tf.getlength(title)) / 2, h * 0.08), title, font=tf, fill=INK)
+    bs = int(min(w, h * 1.6) * 0.16)
+    bf = bold_font(bs)
+    while bf.getlength(big) > w * 0.92:
+        bs -= 6
+        bf = bold_font(bs)
+    d.text(((w - bf.getlength(big)) / 2, h * 0.28), big, font=bf, fill=color)
+    sf = font(int(min(w, h * 1.6) * 0.045))
+    y = h * 0.28 + bs * 1.35
+    for ln in [sub] + (extra or []):
+        for part in wrap(ln, sf, int(w * 0.9)):
+            d.text(((w - sf.getlength(part)) / 2, y), part, font=sf, fill=MUTED)
+            y += sf.size * 1.4
+    return img
+
+
+def point_card(title: str, points: list[str], size=(1300, 640), emoji: str = "") -> Image.Image:
+    """重點卡：大標題＋條列，整體垂直置中。"""
+    w, h = size
+    tall = h > w * 0.8
+    tf = bold_font(int(w * (0.085 if tall else 0.05)))
+    pf = font(int(w * (0.06 if tall else 0.036)))
+    tlines = wrap(title, tf, int(w * 0.9))
+    plines = [wrap(p, pf, int(w * 0.8)) for p in points]
+    content_h = len(tlines) * tf.size * 1.3 + tf.size * 0.8 + sum(len(pl) * pf.size * 1.45 + pf.size * 0.6 for pl in plines)
+    img, d = _canvas(size)
+    y = max(h * 0.05, (h - content_h) / 2)
+    for ln in tlines:
+        d.text(((w - tf.getlength(ln)) / 2, y), ln, font=tf, fill=(31, 58, 104))
+        y += tf.size * 1.3
+    d.line((w * 0.3, y + tf.size * 0.25, w * 0.7, y + tf.size * 0.25), fill=(242, 153, 74), width=5)
+    y += tf.size * 0.8
+    for parts in plines:
+        r = pf.size * 0.22
+        cx, cy = w * 0.08, y + pf.size * 0.62
+        d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=(242, 153, 74))
+        for part in parts:
+            d.text((w * 0.08 + pf.size * 0.7, y), part, font=pf, fill=INK)
+            y += pf.size * 1.45
+        y += pf.size * 0.6
+    return img
+
+
+def history_chart(points: list[tuple[str, float]], title: str, size: tuple[int, int], target: float | None = None,
+                  unit: str = "%") -> Image.Image:
+    _mpl_font()
+    w, h = size
+    fig, ax = plt.subplots(figsize=(w / 100, h / 100), dpi=100)
+    fig.patch.set_alpha(0)
+    ax.set_facecolor("none")
+    labels = [p[0] for p in points]
+    vals = [p[1] for p in points]
+    ax.bar(range(len(vals)), vals, color=["#d63031" if v > (target or 0) else "#1f3a68" for v in vals], alpha=0.85)
+    if target is not None:
+        ax.axhline(target, color="#f2994a", ls="--", lw=3)
+        ax.text(0, target, f" 目標 {target}{unit}", color="#f2994a", fontsize=20, va="bottom")
+    step = max(1, len(labels) // 6)
+    ax.set_xticks(range(0, len(labels), step), labels[::step], fontsize=17, color="#555")
+    ax.tick_params(axis="y", labelsize=18, colors="#555")
+    for sp in ("top", "right"):
+        ax.spines[sp].set_visible(False)
+    ax.grid(axis="y", alpha=0.25)
+    ax.set_title(title, fontsize=30, loc="left", weight="bold", color="#28283a", pad=16)
+    fig.tight_layout()
+    buf = io.BytesIO()
+    fig.savefig(buf, format="png", transparent=True)
+    plt.close(fig)
+    return Image.open(buf).convert("RGBA")

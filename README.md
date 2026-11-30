@@ -184,3 +184,4 @@ python -m pytest -q tests
 ## 其他專案
 
 - [`yt_calm/`](yt_calm/README.md)：心情調適 YouTube 頻道自動產片與上傳（全免費工具）
+- [`yt_finance/`](yt_finance/README.md)：龜爺財經小學堂，每日盤勢、經濟數據、賺錢心經 Shorts 自動產片與上傳（全免費工具）

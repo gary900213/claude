@@ -4,6 +4,8 @@
     YT_CLIENT_ID, YT_CLIENT_SECRET, YT_REFRESH_TOKEN   ← 用 yt_calm/get_token.py 取得
 選用：
     YT_PRIVACY = private（預設）| unlisted | public
+    YT_CATEGORY = 影片類別 id（預設 22）
+    YT_PUBLISHED_FILE = 記錄已發布影片的 json 路徑（預設 yt_calm/published.json）
 
 用法：
     python -m yt_calm.upload out/yt_calm/001_tired_day
@@ -21,7 +23,7 @@ from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 from googleapiclient.http import MediaFileUpload
 
-PUBLISHED = Path(__file__).resolve().parent / "published.json"
+PUBLISHED = Path(os.environ.get("YT_PUBLISHED_FILE") or Path(__file__).resolve().parent / "published.json")
 
 
 def youtube():
@@ -45,7 +47,7 @@ def upload(folder: Path) -> str:
             "title": meta["title"][:100],
             "description": meta["description"][:5000],
             "tags": meta["tags"],
-            "categoryId": "22",  # People & Blogs
+            "categoryId": os.environ.get("YT_CATEGORY", "22"),  # 22 = People & Blogs，27 = Education
             "defaultLanguage": "zh-TW",
             "defaultAudioLanguage": "zh-TW",
         },
@@ -66,7 +68,7 @@ def upload(folder: Path) -> str:
     print(f"上傳完成：https://youtu.be/{vid}（{privacy}）")
     try:
         yt.thumbnails().set(videoId=vid, media_body=MediaFileUpload(str(folder / "thumbnail.jpg"))).execute()
-    except HttpError as e:  # 頻道沒做手機驗證時不能自訂縮圖
+    except (HttpError, FileNotFoundError) as e:  # 頻道沒做手機驗證時不能自訂縮圖
         print(f"⚠️ 縮圖設定失敗（頻道可能尚未驗證電話）：{e}")
 
     done = json.loads(PUBLISHED.read_text("utf-8")) if PUBLISHED.exists() else {}

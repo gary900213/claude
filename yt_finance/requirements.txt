@@ -1,0 +1,7 @@
+edge-tts>=7.0
+numpy>=1.26
+pillow>=10.0
+matplotlib>=3.8
+requests>=2.31
+google-api-python-client>=2.100
+google-auth>=2.20

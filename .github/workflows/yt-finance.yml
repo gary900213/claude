@@ -1,0 +1,93 @@
+name: YT finance channel
+
+on:
+  schedule:
+    - cron: "41 22 * * 1-5"  # 每日盤勢：台灣時間週二～週六 06:41（美股收盤後）
+    - cron: "13 4 * * *"     # 賺錢心經 Shorts：每天台灣時間 12:13
+    - cron: "27 1 * * 6"     # 經濟數據：每週六台灣時間 09:27（有新月份數據才會做）
+  workflow_dispatch:
+    inputs:
+      kind:
+        description: "影片類型"
+        type: choice
+        options: [daily, lesson, macro]
+        default: daily
+      id:
+        description: "（lesson 才用）指定題目 id，留空 = 下一個"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: yt-finance
+  cancel-in-progress: false
+
+jobs:
+  make:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      YT_REFRESH_TOKEN: ${{ secrets.YTF_REFRESH_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Decide which video
+        id: kind
+        run: |
+          case "${{ github.event.schedule }}" in
+            "41 22 * * 1-5") k=daily ;;
+            "13 4 * * *") k=lesson ;;
+            "27 1 * * 6") k=macro ;;
+            *) k="${{ inputs.kind }}" ;;
+          esac
+          echo "kind=$k" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install ffmpeg + 中文字型
+        run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg fonts-noto-cjk
+
+      - name: Install dependencies
+        run: pip install -r yt_finance/requirements.txt
+
+      - name: Make video
+        id: make
+        run: |
+          args="${{ steps.kind.outputs.kind }}"
+          if [ -n "${{ inputs.id }}" ]; then args="$args --id ${{ inputs.id }}"; fi
+          python -m yt_finance.make $args
+
+      - uses: actions/upload-artifact@v4
+        if: steps.make.outputs.skip == 'false'
+        with:
+          name: ${{ steps.kind.outputs.kind }}
+          path: ${{ steps.make.outputs.dir }}
+          retention-days: 7
+
+      - name: Upload to YouTube
+        if: steps.make.outputs.skip == 'false' && env.YT_REFRESH_TOKEN != ''
+        env:
+          YT_CLIENT_ID: ${{ secrets.YTF_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YTF_CLIENT_SECRET }}
+          YT_PRIVACY: ${{ vars.YTF_PRIVACY || 'private' }}
+          YT_CATEGORY: "27"
+          YT_PUBLISHED_FILE: yt_finance/published.json
+        run: python -m yt_calm.upload "${{ steps.make.outputs.dir }}"
+
+      - name: Record published video
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add yt_finance/published.json 2>/dev/null || true
+          if git diff --cached --quiet; then
+            echo "沒有上傳（尚未設定 YouTube secrets 或這次跳過）"
+            exit 0
+          fi
+          git commit -m "chore: yt_finance published $(date -u +'%Y-%m-%d')"
+          git pull --rebase origin "${GITHUB_REF_NAME}"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
