@@ -197,7 +197,10 @@ def _fig(size):
 
 
 def _png(fig) -> Image.Image:
-    fig.tight_layout()
+    note = getattr(fig, "_note", "")
+    fig.tight_layout(rect=(0, 0.05, 1, 1) if note else None)
+    if note:
+        fig.text(0.01, 0.012, note, fontsize=14, color="#777")
     buf = io.BytesIO()
     fig.savefig(buf, format="png", transparent=True)
     plt.close(fig)

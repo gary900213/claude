@@ -49,7 +49,7 @@ def _lines(series: list[tuple[str, list[float], str]], title: str, size, xlabel=
     ax.legend(fontsize=19, loc="upper left", framealpha=0.85)
     ax.set_title(title, fontsize=30, loc="left", weight="bold", color="#28283a", pad=16)
     if note:
-        fig.text(0.01, 0.01, note, fontsize=15, color="#777")
+        fig._note = note
     return _png(fig)
 
 
@@ -170,13 +170,14 @@ def dca(size, symbol="0050.TW", name="元大台灣50（0050）", monthly=5000, y
     ax.fill_between(range(len(val_line)), inv_line, val_line, where=[v >= i for v, i in zip(val_line, inv_line)], color=RED, alpha=0.12)
     ax.fill_between(range(len(val_line)), inv_line, val_line, where=[v < i for v, i in zip(val_line, inv_line)], color=GREEN, alpha=0.18)
     ax.yaxis.set_major_formatter(lambda v, _: wan(v))
-    step = max(1, len(px) // 6)
-    ax.set_xticks(range(0, len(px), step), [px[i][0].strftime("%Y") for i in range(0, len(px), step)], fontsize=17)
+    yt = [i for i, (d, _) in enumerate(px) if d.month == 1]
+    yt = yt[:: max(1, len(yt) // 6)]
+    ax.set_xticks(yt, [str(px[i][0].year) for i in yt], fontsize=17)
     ax.tick_params(labelsize=17, colors="#555")
     ax.grid(alpha=0.25)
     ax.legend(fontsize=19, loc="upper left")
     ax.set_title(f"每月定額 {monthly:,} 元買 {name}", fontsize=30, loc="left", weight="bold", color="#28283a", pad=16)
-    fig.text(0.01, 0.01, f"資料：Yahoo Finance 含息調整價格，{start:%Y/%m}～{end:%Y/%m}，未計手續費。過去績效不代表未來。", fontsize=14, color="#777")
+    fig._note = f"資料：Yahoo Finance 含息調整價格，{start:%Y/%m}～{end:%Y/%m}，未計手續費。過去績效不代表未來。"
     return _png(fig), {
         "dca_name": name, "dca_years": years, "dca_monthly": f"{monthly:,}", "dca_invested": wan(invested), "dca_final": wan(final),
         "dca_ret": f"{(final / invested - 1) * 100:.0f}%", "dca_worst": f"{abs(worst) * 100:.0f}%", "dca_start": f"{start.year} 年",
@@ -222,7 +223,7 @@ def yearly_drops(size, symbol="^TWII", name="台股加權指數", years=20):
     ax.grid(axis="y", alpha=0.25)
     ax.legend(fontsize=18, loc="upper left")
     ax.set_title(f"{name}：每年都會跌，但多數年份是賺的", fontsize=30, loc="left", weight="bold", color="#28283a", pad=16)
-    fig.text(0.01, 0.01, f"資料：Yahoo Finance 日收盤價，{rows[0][0]}～{rows[-1][0]} 年，未含股息。過去績效不代表未來。", fontsize=14, color="#777")
+    fig._note = f"資料：Yahoo Finance 日收盤價，{rows[0][0]}～{rows[-1][0]} 年，未含股息。過去績效不代表未來。"
     avg_drop = sum(r[1] for r in rows) / len(rows)
     pos = sum(1 for r in rows if r[2] > 0)
     big = sum(1 for r in rows if r[1] <= -10)
@@ -257,14 +258,15 @@ def diversify(size, years=10):
     fig, ax = _fig(size)
     for nm, ys, c in (("只買台股", tw, RED), ("只買美股", us, BLUE), ("台美各一半（每月再平衡）", mix, PURPLE)):
         ax.plot(range(len(ys)), ys, lw=4 if "一半" in nm else 3, color=c, label=f"{nm}　最大回檔 {abs(mdd(ys)) * 100:.0f}%")
-    step = max(1, len(dates) // 6)
-    ax.set_xticks(range(0, len(dates), step), [str(dates[i][0]) for i in range(0, len(dates), step)], fontsize=17)
+    yt = [i for i, d in enumerate(dates) if d[1] == 1]
+    yt = yt[:: max(1, len(yt) // 6)]
+    ax.set_xticks(yt, [str(dates[i][0]) for i in yt], fontsize=17)
     ax.tick_params(labelsize=17, colors="#555")
     ax.yaxis.set_major_formatter(lambda v, _: f"{v:.1f} 倍")
     ax.grid(alpha=0.25)
     ax.legend(fontsize=18, loc="upper left")
     ax.set_title(f"近 {years} 年：分散 vs 集中（1 元變成幾元）", fontsize=30, loc="left", weight="bold", color="#28283a", pad=16)
-    fig.text(0.01, 0.01, "資料：Yahoo Finance 月收盤價指數（未含股息、未計匯率），僅為示意。過去績效不代表未來。", fontsize=14, color="#777")
+    fig._note = "資料：Yahoo Finance 月收盤價指數（未含股息、未計匯率），僅為示意。過去績效不代表未來。"
     return _png(fig), {
         "mdd_tw": f"{abs(mdd(tw)) * 100:.0f}%", "mdd_us": f"{abs(mdd(us)) * 100:.0f}%", "mdd_mix": f"{abs(mdd(mix)) * 100:.0f}%",
         "x_tw": f"{tw[-1]:.1f}", "x_us": f"{us[-1]:.1f}", "x_mix": f"{mix[-1]:.1f}", "div_years": years,

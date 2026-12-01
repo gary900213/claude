@@ -6,6 +6,7 @@
     python -m yt_finance.make lesson --id 009_scam
     python -m yt_finance.make guide            # 賺錢心經完整版（16:9，有章節與計算圖表）
     加上 --force 可以忽略「已經發布過」的檢查
+    加上 --threads-only 只產生 Threads 串文（輸出在 <影片資料夾>/threads/），不做影片
 """
 from __future__ import annotations
 
@@ -15,7 +16,7 @@ import os
 import sys
 from pathlib import Path
 
-from yt_finance import daily, data, episodes
+from yt_finance import daily, data, episodes, threads
 from yt_finance.render import chapters_text, render, thumbnail, write_meta
 
 ROOT = Path(__file__).resolve().parent
@@ -68,6 +69,7 @@ def main() -> None:
     ap.add_argument("--id")
     ap.add_argument("--out", default="out/yt_finance")
     ap.add_argument("--force", action="store_true")
+    ap.add_argument("--threads-only", action="store_true", help="只產生 Threads 貼文，不做影片（快速檢查用）")
     a = ap.parse_args()
     ep = build(a.kind, a.id, a.force)
     if ep is None:
@@ -75,6 +77,10 @@ def main() -> None:
         return
     out = Path(a.out) / ep["id"]
     print(f"製作：{ep['title']}（{len(ep['segments'])} 句）")
+    posts = threads.build(ep, out / "threads")
+    print(f"Threads 串文：{len(posts)} 則 → {out}/threads/preview.md")
+    if a.threads_only:
+        return
     res = render(ep["segments"], ep["label"], out, tall=ep["tall"])
     thumbnail(ep["thumb"], ep["thumb_who"], out / "thumbnail.jpg")
     chap = chapters_text(res["chapters"])

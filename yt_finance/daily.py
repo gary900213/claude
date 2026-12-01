@@ -325,4 +325,6 @@ def daily(m: dict[str, Series], inst: dict | None, breadth: dict | None,
         "id": f"daily_{tw.date.isoformat()}", "label": f"{md(tw.date)} 盤勢", "segments": segs, "title": title,
         "description": desc, "tags": ["台股", "美股", "盤勢", "外資", "台積電", "類股", "融資", "VIX", "比特幣", "財經", "投資", "股市"],
         "thumb": thumb, "thumb_who": side(c), "tall": False,
+        "thread": {"title": f"{mdw(tw.date)} 盤勢重點", "points": highlights + [f"多方訊號 {len(bull)} 個、空方訊號 {len(bear)} 個"],
+                   "tag": "台股", "ask": "今天的訊號裡，你最在意哪一個？留言聊聊 👇", "skip_first_chapter": True},
     }

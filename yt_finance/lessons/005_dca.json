@@ -96,7 +96,7 @@
         "lines": [
           [
             "guiye",
-            "我們用真實數據回測看看。從 {dca_start} 開始，每個月投入 {dca_monthly} 元，買{dca_name}，連續 {dca_years} 年。"
+            "我們用真實數據回測看看。從 {dca_start}開始，每個月投入 {dca_monthly} 元，買{dca_name}，連續 {dca_years} 年。"
           ],
           [
             "duoduo",

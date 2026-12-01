@@ -122,6 +122,9 @@ def macro(mac: dict, m: dict[str, Series]) -> dict:
         "tags": ["CPI", "通膨", "非農", "失業率", "聯準會", "降息", "美股", "總體經濟", "財經"],
         "thumb": [(f"CPI {cpi:.1f}%", UP if cpi > cpi0 + 0.05 else DOWN if cpi < cpi0 - 0.05 else (255, 255, 255)), (f"失業率 {un:.1f}%", (255, 255, 255)), ("對股市代表什麼？", (255, 214, 120))],
         "thumb_who": "guiye", "tall": False,
+        "thread": {"title": f"美國經濟數據｜{mac['month']}", "points": [f"CPI 年增率 {cpi:.1f}%（上月 {cpi0:.1f}%）",
+                   f"核心 CPI {core:.1f}%（上月 {core0:.1f}%）", f"失業率 {un:.1f}%（上月 {un0:.1f}%）",
+                   f"非農就業 {'+' if pay >= 0 else ''}{pay * 1000:,.0f} 人"], "tag": "美股", "ask": "你覺得聯準會接下來會怎麼做？留言聊聊 👇"},
     }
 
 
@@ -134,12 +137,13 @@ def lesson(t: dict) -> dict:
     card = cards.point_card(t["card_title"], t["points"], PANEL_T)
     segs = [{"who": who, "text": text, "visual": card if i == 0 else None} for i, (who, text) in enumerate(t["lines"])]
     if t.get("long"):
-        segs.append({"who": "guiye", "text": "想看實際算給你看的完整版，記得到頻道找「賺錢心經完整版」喔！", "visual": None})
+        segs.append({"who": "guiye", "text": "想看實際算給你看的完整版，記得到頻道找「賺錢心經完整版」喔！", "visual": None, "video_only": True})
     return {
         "id": t["id"], "label": "賺錢心經", "segments": segs, "title": f"{t['title']} #Shorts",
         "description": t["title"] + "\n\n" + "\n".join(f"・{p}" for p in t["points"]) + "\n\n#理財 #投資 #賺錢 #Shorts",
         "tags": ["理財", "投資", "賺錢", "理財觀念", "存錢", "Shorts"],
         "thumb": [(t["card_title"][:8], (255, 255, 255))], "thumb_who": "guiye", "tall": True,
+        "thread": {"title": t["card_title"], "points": t["points"], "tag": "理財", "ask": "你有遇過這種狀況嗎？留言聊聊 👇"},
     }
 
 
@@ -166,4 +170,6 @@ def guide(t: dict) -> dict:
                        "影片中的計算與圖表由程式依公式或公開歷史資料（Yahoo Finance）產生，假設條件標示於圖上，僅為示意。",
         "tags": ["理財", "投資", "賺錢", "理財觀念", "存錢", "複利", "ETF", "定期定額", "財經"],
         "thumb": [(t["card_title"][:10], (255, 255, 255)), ("實際算給你看", (255, 214, 120))], "thumb_who": "guiye", "tall": False,
+        "thread": {"title": t["card_title"], "points": t["points"], "tag": "理財", "ask": "你現在做到哪一步了？留言聊聊 👇",
+                   "skip_first_chapter": True},
     }

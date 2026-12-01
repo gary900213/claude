@@ -71,6 +71,11 @@ def upload(folder: Path) -> str:
     except (HttpError, FileNotFoundError) as e:  # 頻道沒做手機驗證時不能自訂縮圖
         print(f"⚠️ 縮圖設定失敗（頻道可能尚未驗證電話）：{e}")
 
+    # 有 Threads 串文的話，把影片連結填進去
+    posts = folder / "threads" / "posts.json"
+    if posts.exists():
+        posts.write_text(posts.read_text("utf-8").replace("{youtube_url}", f"https://youtu.be/{vid}"), "utf-8")
+
     done = json.loads(PUBLISHED.read_text("utf-8")) if PUBLISHED.exists() else {}
     done[meta["id"]] = {"video_id": vid, "privacy": privacy, "uploaded_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")}
     PUBLISHED.write_text(json.dumps(done, ensure_ascii=False, indent=2) + "\n", "utf-8")
