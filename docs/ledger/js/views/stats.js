@@ -4,6 +4,7 @@ import { listCategories } from '../services/categories.js';
 import { addMonths, formatAmount, formatSigned, isMonthStr, monthOf, monthRange, todayStr } from '../domain/format.js';
 import { changeRatio, daysElapsed, expenseThroughDay, groupByCategory, monthlyTrend, summarize } from '../domain/stats.js';
 import { replaceRoute } from '../router.js';
+import { setListFilter } from './list.js';
 import { categoryColors, emptyState, esc, monthSwitcher, summaryCards } from './components.js';
 import { drawBars, drawDonut } from './charts.js';
 
@@ -59,7 +60,7 @@ export async function render(el, ctx) {
                ${groups
                  .map(
                    (g) => `
-                 <li>
+                 <li class="rank-link" data-drill="${esc(g.categoryId)}" role="link" tabindex="0" aria-label="看${esc(g.category?.name ?? '')}的明細">
                    <span class="rank-dot" style="background:${colorOf(g.categoryId)}"></span>
                    <span class="rank-name">${esc(g.category?.icon ?? '❔')} ${esc(g.category?.name ?? '未知類別')}
                      <small>${g.count} 筆</small></span>
@@ -103,7 +104,21 @@ export async function render(el, ctx) {
   el.addEventListener('click', (e) => {
     const nav = e.target.closest('[data-month-nav]');
     if (nav) replaceRoute(`#stats-${addMonths(month, Number(nav.dataset.monthNav))}`);
+    const drill = e.target.closest('[data-drill]');
+    if (drill) openDrill(drill.dataset.drill);
   });
+  el.addEventListener('keydown', (e) => {
+    const drill = e.target.closest?.('[data-drill]');
+    if (drill && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault();
+      openDrill(drill.dataset.drill);
+    }
+  });
+  // 點類別：看這個月這個類別的明細
+  const openDrill = (categoryId) => {
+    setListFilter({ categoryId, keyword: '', allMonths: false });
+    location.hash = `#list-${month}`;
+  };
 
   // 圖表要等元素放進畫面、量得到寬度之後才畫
   return () => {

@@ -188,6 +188,19 @@ h1, h2, h3 { margin: 0; }
 .amount-expr.placeholder { opacity: .35; }
 .amount-result { font-size: 1.05rem; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
+/* 常用快速按鈕 */
+.quick { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 4px; scrollbar-width: none; }
+.quick:empty { display: none; }
+.quick::-webkit-scrollbar { display: none; }
+.quick-label { flex: none; align-self: center; font-size: .75rem; color: var(--muted); }
+.chip {
+  flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 6px 10px;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--text);
+  font-size: .82rem; white-space: nowrap; cursor: pointer;
+}
+.chip b { font-variant-numeric: tabular-nums; }
+.chip:active { background: var(--primary-soft); }
+
 /* 記帳鍵盤：固定在畫面底部 */
 .keypad {
   position: sticky; bottom: 0; z-index: 5;
@@ -205,6 +218,12 @@ h1, h2, h3 { margin: 0; }
 .key:active { transform: scale(.96); }
 .key:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .key:active { transform: none; } }
+/* 螢幕比較矮的手機：鍵盤縮小一點，讓日期、備註不會被蓋住 */
+@media (max-height: 760px) {
+  .keypad { gap: 5px; padding-top: 6px; margin-top: 8px; }
+  .key { min-height: 40px; font-size: 1.2rem; }
+  .amount-field { margin-top: 6px; padding-top: 6px; padding-bottom: 6px; }
+}
 
 .cat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 6px; margin-top: 6px; }
 .cat {
@@ -263,6 +282,9 @@ h1, h2, h3 { margin: 0; }
   column-gap: 10px; row-gap: 4px; padding: 8px 0;
 }
 .rank li + li { border-top: 1px solid var(--line); }
+.rank-link { cursor: pointer; border-radius: 8px; }
+.rank-link:hover, .rank-link:focus-visible { background: var(--primary-soft); outline: none; }
+.rank-link .rank-amt::after { content: ' ›'; color: var(--muted); font-weight: 400; }
 .rank-dot { width: 10px; height: 10px; border-radius: 50%; }
 .rank-name small { color: var(--muted); margin-left: 4px; }
 .rank-pct { color: var(--muted); font-size: .85rem; font-variant-numeric: tabular-nums; }

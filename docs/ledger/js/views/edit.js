@@ -1,7 +1,12 @@
 // 新增／編輯一筆紀錄。金額用畫面上的記帳鍵盤輸入，可以直接算加減。
-import { addTransaction, deleteTransaction, getTransaction, restoreTransaction, updateTransaction } from '../services/ledger.js';
+import {
+  addTransaction, deleteTransaction, getTransaction, listByMonth, listMonths, restoreTransaction, updateTransaction,
+} from '../services/ledger.js';
 import { addCategory, listCategories } from '../services/categories.js';
-import { formatAmount, todayStr } from '../domain/format.js';
+import { getBudgets } from '../services/budget.js';
+import { addMonths, formatAmount, monthOf, todayStr } from '../domain/format.js';
+import { frequentEntries } from '../domain/stats.js';
+import { budgetAlert, budgetStatus } from '../domain/budget.js';
 import { evalAmount, hasOperator, pressKey } from '../domain/amount.js';
 import { MAX_NOTE, ValidationError } from '../domain/validate.js';
 import { goBack, refresh } from '../router.js';
@@ -49,6 +54,14 @@ export async function render(el, ctx) {
   };
   if (!state.categoryId) state.categoryId = lastCategory[state.type];
 
+  // 「常用」快速按鈕：只在新增、而且不是複製／補記時顯示，用最近 3 個月的紀錄算
+  let quick = { expense: [], income: [] };
+  if (!isEdit && !from) {
+    const month = monthOf(todayStr());
+    const recent = await listMonths(addMonths(month, -2), month);
+    quick = { expense: frequentEntries(recent, 'expense'), income: frequentEntries(recent, 'income') };
+  }
+
   el.innerHTML = `
     ${subHeader(isEdit ? '編輯紀錄' : '記一筆')}
     <form class="edit-form" novalidate>
@@ -63,6 +76,8 @@ export async function render(el, ctx) {
         <span class="amount-result" data-result></span>
       </div>
       <p class="field-error" data-err="amount"></p>
+
+      <div class="quick" data-quick aria-label="常用"></div>
 
       <div class="cat-grid" data-cats role="radiogroup" aria-label="類別"></div>
       <p class="field-error" data-err="categoryId"></p>
@@ -115,6 +130,18 @@ export async function render(el, ctx) {
     const cats = allCats.filter((c) => c.type === state.type && (!c.hidden || c.id === tx?.categoryId));
     if (!cats.some((c) => c.id === state.categoryId)) state.categoryId = cats[0]?.id ?? null;
     grid.innerHTML = categoryGrid(cats, state.categoryId, { addButton: true });
+
+    const byId = new Map(allCats.map((c) => [c.id, c]));
+    const chips = quick[state.type].filter((q) => byId.has(q.categoryId));
+    el.querySelector('[data-quick]').innerHTML = chips.length
+      ? `<span class="quick-label">常用</span>${chips
+          .map(
+            (q, i) => `<button type="button" class="chip" data-quick-i="${i}">
+              ${esc(byId.get(q.categoryId).icon)} ${esc(q.note)} <b>${formatAmount(q.amount)}</b></button>`,
+          )
+          .join('')}`
+      : '';
+    el.querySelector('[data-quick]').dataset.type = state.type;
   }
 
   function paintAmount() {
@@ -138,8 +165,20 @@ export async function render(el, ctx) {
     const typeBtn = e.target.closest('[data-type]');
     const catBtn = e.target.closest('[data-cat]');
     const keyBtn = e.target.closest('[data-key]');
+    const chip = e.target.closest('[data-quick-i]');
     if (keyBtn) {
       press(keyBtn.dataset.key);
+    } else if (chip) {
+      // 常用：一次填好金額、類別、備註，確認後按儲存
+      const byId = new Set(allCats.map((c) => c.id));
+      const q = quick[state.type].filter((x) => byId.has(x.categoryId))[Number(chip.dataset.quickI)];
+      if (!q) return;
+      state.expr = String(q.amount);
+      state.categoryId = q.categoryId;
+      form.elements.note.value = q.note;
+      paint();
+      paintAmount();
+      showErrors();
     } else if (typeBtn && typeBtn.dataset.type !== state.type) {
       state.type = typeBtn.dataset.type;
       state.categoryId = lastCategory[state.type];
@@ -231,12 +270,27 @@ export async function render(el, ctx) {
       await removePending(from.pendingKey);
       if (input.note) await learnCategory(input.note, state.categoryId);
     }
-    toast('已儲存');
+    toast((await budgetMessage(input)) ?? '已儲存');
     goBack('#home');
   });
 
   paint();
   paintAmount();
+}
+
+/** 存了一筆支出後，類別或總預算用到 80% 以上就提醒（沒設預算或還早時回傳 null） */
+async function budgetMessage(input) {
+  if (input.type !== 'expense') return null;
+  try {
+    const budgets = await getBudgets();
+    if (!budgets.length) return null;
+    const month = monthOf(input.date);
+    const [txs, cats] = await Promise.all([listByMonth(month), listCategories({ includeHidden: true })]);
+    const alert = budgetAlert(budgetStatus(txs, budgets, cats, month, todayStr()), input.categoryId);
+    return alert ? `已儲存・${alert.level === 'over' ? '⚠️ ' : ''}${alert.text}` : null;
+  } catch {
+    return null;
+  }
 }
 
 function bindBack(el) {
