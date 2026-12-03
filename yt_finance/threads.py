@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 from PIL import Image, ImageDraw
@@ -55,9 +56,21 @@ def _chunks(lines: list[str], header: str) -> list[str]:
     return posts
 
 
+CJK = r"\u3400-\u9fff"
+
+
+def tidy(text: str) -> str:
+    """中文和英文／數字之間補半形空格（台股20 → 台股 20、500漲 → 500 漲）。"""
+    text = re.sub(rf"([{CJK}])([A-Za-z0-9+\-])", r"\1 \2", text)
+    text = re.sub(rf"([A-Za-z0-9%])([{CJK}])", r"\1 \2", text)
+    return re.sub(r"(\d) ([萬億元點年月日天家倍個檔張股]|bp)", r"\1 \2", text)
+
+
 def build(ep: dict, out_dir: Path, youtube_url: str = "{youtube_url}") -> list[dict]:
     th = ep.get("thread", {})
     out_dir.mkdir(parents=True, exist_ok=True)
+    for old in out_dir.glob("*.png"):
+        old.unlink()
     n_img = [0]
 
     def save(visual) -> str:
@@ -65,6 +78,18 @@ def build(ep: dict, out_dir: Path, youtube_url: str = "{youtube_url}") -> list[d
         name = f"{n_img[0]:02d}.png"
         card_image(visual, out_dir / name)
         return name
+
+    # 有「貼文專用文案」就直接用（精簡條列、有鉤子），沒有才從影片腳本轉
+    if ep.get("thread_posts"):
+        posts = []
+        for p in ep["thread_posts"]:
+            text = tidy(p["text"]).replace("{youtube_url}", youtube_url)
+            if len(text) > 500:
+                print(f"⚠️ 貼文超過 500 字（{len(text)}），會被截斷：{text[:30]}…")
+            posts.append({"text": text[:500], "images": [save(v) for v in p.get("visuals", [])[:20]]})
+        (out_dir / "posts.json").write_text(json.dumps(posts, ensure_ascii=False, indent=2), "utf-8")
+        write_preview(posts, out_dir)
+        return posts
 
     # 依章節分組（沒有章節的整支當一組）
     groups: list[tuple[str, list[dict]]] = []

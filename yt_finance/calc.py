@@ -149,7 +149,7 @@ def _monthly(symbol: str, rng: str = "max") -> list[tuple[dt.date, float]]:
     return out
 
 
-def dca(size, symbol="0050.TW", name="元大台灣50（0050）", monthly=5000, years=10):
+def dca(size, symbol="^TWII", name="台股大盤（加權指數）", monthly=5000, years=10):
     px = _monthly(symbol)[-(years * 12 + 1):]
     units = invested = 0.0
     val_line, inv_line = [], []
@@ -177,7 +177,7 @@ def dca(size, symbol="0050.TW", name="元大台灣50（0050）", monthly=5000, y
     ax.grid(alpha=0.25)
     ax.legend(fontsize=19, loc="upper left")
     ax.set_title(f"每月定額 {monthly:,} 元買 {name}", fontsize=30, loc="left", weight="bold", color="#28283a", pad=16)
-    fig._note = f"資料：Yahoo Finance 含息調整價格，{start:%Y/%m}～{end:%Y/%m}，未計手續費。過去績效不代表未來。"
+    fig._note = f"資料：Yahoo Finance，以加權指數月收盤模擬，{start:%Y/%m}～{end:%Y/%m}，未含股息與費用。過去績效不代表未來。"
     return _png(fig), {
         "dca_name": name, "dca_years": years, "dca_monthly": f"{monthly:,}", "dca_invested": wan(invested), "dca_final": wan(final),
         "dca_ret": f"{(final / invested - 1) * 100:.0f}%", "dca_worst": f"{abs(worst) * 100:.0f}%", "dca_start": f"{start.year} 年",

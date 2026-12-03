@@ -308,6 +308,9 @@ def daily(m: dict[str, Series], inst: dict | None, breadth: dict | None,
     say("guiye", "接下來可以觀察幾個地方：" + "；".join(watch_pts) + "。", cards.point_card("明日觀察重點", watch_pts, PANEL_W))
     say("guiye", rnd.choice(CLOSINGS) + "以上只是數據整理，不是投資建議，買賣前一定要自己做功課。我們下次見！")
 
+    # ---------- Threads 貼文專用文案（精簡條列，不照搬口語稿）
+    thread_posts = _thread_posts(locals())
+
     # ---------- 標題、說明、縮圖
     parts = [f"台股{move_word(c)}{abs(tw.diff()):,.0f}點"]
     if inst and inst["date"] == tw.date:
@@ -325,6 +328,120 @@ def daily(m: dict[str, Series], inst: dict | None, breadth: dict | None,
         "id": f"daily_{tw.date.isoformat()}", "label": f"{md(tw.date)} 盤勢", "segments": segs, "title": title,
         "description": desc, "tags": ["台股", "美股", "盤勢", "外資", "台積電", "類股", "融資", "VIX", "比特幣", "財經", "投資", "股市"],
         "thumb": thumb, "thumb_who": side(c), "tall": False,
+        "thread_posts": thread_posts,
         "thread": {"title": f"{mdw(tw.date)} 盤勢重點", "points": highlights + [f"多方訊號 {len(bull)} 個、空方訊號 {len(bear)} 個"],
                    "tag": "台股", "ask": "今天的訊號裡，你最在意哪一個？留言聊聊 👇", "skip_first_chapter": True},
     }
+
+
+# ================================================================== Threads 專用文案
+def sp(x: float, d: int = 2) -> str:
+    """帶正負號的百分比：+4.61%／-0.84%。"""
+    return f"{x:+.{d}f}%"
+
+
+ASKS = [
+    "你今天是加碼、減碼，還是觀望？留言聊聊 👇",
+    "今天哪個數字最讓你意外？留言聊聊 👇",
+    "你比較認同多多牛還是空空熊？留言告訴我 👇",
+]
+
+
+def _thread_posts(v: dict) -> list[dict]:
+    """用 daily() 算好的數字，組出 6 則 Threads 貼文：主文 → 台股 → 籌碼與台積電 → 美股與總經 → 多空總結 → 影片連結。"""
+    m, tw, c, segs = v["m"], v["tw"], v["c"], v["segs"]
+    inst, margin, breadth = v["inst"], v["margin"], v["breadth"]
+    bull, bear, rnd = v["bull"], v["bear"], v["rnd"]
+
+    def visuals(*chapters):
+        return [s["visual"] for s in segs if s.get("visual") is not None and s["chapter"] in chapters]
+
+    # ---- 主文：鉤子
+    emoji = "🔥" if c >= 1.5 else "📈" if c > 0 else "🥶" if c <= -1.5 else "📉"
+    head = f"台股{move_word(c)} {abs(tw.diff()):,.0f} 點 {emoji}"
+    twist = ""
+    others = lambda xs: [x for x in xs if not x.startswith("台股")]
+    if c > 0 and others(bear):
+        twist = f"但空空熊提醒：{others(bear)[0]} 👀"
+    elif c < 0 and others(bull):
+        twist = f"不過多多牛看到亮點：{others(bull)[0]} 👀"
+    key = [f"收 {tw.last:,.0f} 點（{sp(c)}）"]
+    if inst:
+        key.append(f"外資{_bs(inst['foreign'])}" + (f"，連 {inst['foreign_streak']} {'買' if inst['foreign'] > 0 else '賣'}" if inst["foreign_streak"] >= 3 else ""))
+    if "^SOX" in m:
+        key.append(f"費半 {sp(m['^SOX'].change())}")
+    if "^VIX" in m:
+        key.append(f"VIX {m['^VIX'].last:.1f}")
+    main = f"{head}\n{twist}\n\n" + "\n".join(f"▪️ {k}" for k in key) + f"\n\n{md(tw.date)} 盤勢重點整理在串文裡 🧵\n{rnd.choice(ASKS)}\n\n#台股"
+    posts = [{"text": main, "visuals": visuals("台股大盤")[:1]}]
+
+    # ---- 台股
+    lines = [f"▪️ 收 {tw.last:,.0f} 點，{'漲' if c > 0 else '跌'} {abs(tw.diff()):,.0f} 點（{sp(c)}）",
+             f"▪️ 近 5 日 {sp(tw.change(5), 1)}"]
+    if v["vol_ratio"] is not None:
+        vr = v["vol_ratio"]
+        tag = ("價漲量增" if vr >= 1.1 else "價漲量平") if c > 0 else ("價跌量增" if vr >= 1.1 else "價跌量縮")
+        lines.append(f"▪️ 成交 {v['turnover'][-1][1]:,.0f} 億，均量的 {vr:.2f} 倍 → {tag}")
+    if breadth and "up" in breadth:
+        lines.append(f"▪️ 上漲 {breadth['up']} 家／下跌 {breadth.get('down', 0)} 家")
+    lines.append(f"▪️ 20 日線 {v['ma20']:,.0f}｜60 日線 {v['ma60']:,.0f} →「{tw.trend()}」")
+    if breadth and breadth.get("sectors"):
+        sec = breadth["sectors"]
+        lines.append("🔺 最強：" + "、".join(f"{n} {sp(p, 1)}" for n, p in sec[:3]))
+        lines.append("🔻 最弱：" + "、".join(f"{n} {sp(p, 1)}" for n, p in sec[-3:][::-1]))
+    posts.append({"text": "📊 台股大盤\n\n" + "\n".join(lines), "visuals": (visuals("類股表現") + visuals("台股大盤")[1:])[:4]})
+
+    # ---- 籌碼與台積電
+    lines = []
+    if inst:
+        lines.append(f"▪️ 外資 {inst['foreign']:+,.1f} 億｜投信 {inst['trust']:+,.1f} 億｜自營 {inst['dealer']:+,.1f} 億")
+        lines.append(f"▪️ 外資近 {inst['days']} 日合計 {inst['foreign_5d']:+,.0f} 億")
+    if margin:
+        lines.append(f"▪️ 融資餘額 {margin['balance']:,.0f} 億（{margin['change']:+,.1f} 億）")
+    if "2330.TW" in m:
+        s = m["2330.TW"]
+        lines.append(f"▪️ 台積電 {s.last:,.0f} 元（{sp(s.change())}），近 5 日 {sp(s.change(5), 1)}")
+        if "TSM" in m and "TWD=X" in m and m["TSM"].date >= s.date:
+            prem = (m["TSM"].last / 5 * m["TWD=X"].last / s.last - 1) * 100
+            lines.append(f"▪️ ADR {'溢價' if prem > 0 else '折價'} {abs(prem):.1f}%")
+    if lines:
+        quip = ""
+        if margin and margin["change"] > 0 and c < 0:
+            quip = "\n\n🐻 空空：跌的時候融資還在增加，小心有人借錢接刀。"
+        elif margin and margin["change"] < 0 and c > 0:
+            quip = "\n\n🐂 多多：漲的時候融資減少，籌碼很乾淨！"
+        elif inst and inst["foreign_streak"] >= 3:
+            quip = f"\n\n🐢 龜爺：外資連 {inst['foreign_streak']} 天{'買' if inst['foreign'] > 0 else '賣'}，方向很一致，值得留意。"
+        posts.append({"text": "💰 籌碼與台積電\n\n" + "\n".join(lines) + quip, "visuals": visuals("籌碼動向", "台積電")[:4]})
+
+    # ---- 美股與總經
+    lines = []
+    us = [(n, m[k]) for n, k in (("標普", "^GSPC"), ("那指", "^IXIC"), ("道瓊", "^DJI")) if k in m]
+    if us:
+        lines.append("▪️ " + "｜".join(f"{n} {sp(s.change())}" for n, s in us))
+    if "^SOX" in m:
+        lines.append(f"▪️ 費半 {sp(m['^SOX'].change())}（5 日 {sp(m['^SOX'].change(5), 1)}）")
+    mega = sorted([m[k] for k in MEGACAPS if k in m], key=lambda s: -s.change())
+    if mega:
+        lines.append(f"▪️ 七巨頭：{mega[0].name} {sp(mega[0].change())} 最強，{mega[-1].name} {sp(mega[-1].change())} 最弱")
+    if "^VIX" in m:
+        vx = m["^VIX"].last
+        mood = "過度樂觀" if vx < 13 else "樂觀" if vx < 17 else "正常" if vx < 22 else "偏緊張" if vx < 30 else "恐慌"
+        lines.append(f"▪️ VIX {vx:.1f}（{mood}）")
+    if "^TNX" in m:
+        lines.append(f"▪️ 美債 10 年 {m['^TNX'].last:.2f}%（{m['^TNX'].diff() * 100:+.0f} bp）")
+    if "TWD=X" in m:
+        fx = m["TWD=X"]
+        lines.append(f"▪️ 美元兌台幣 {fx.last:.2f}（5 日台幣{'升' if fx.change(5) < 0 else '貶'} {abs(fx.change(5)):.2f}%）")
+    comm = [(n, m[k]) for n, k in (("黃金", "GC=F"), ("原油", "CL=F"), ("比特幣", "BTC-USD")) if k in m]
+    if comm:
+        lines.append("▪️ " + "｜".join(f"{n} {sp(s.change(), 1)}" for n, s in comm))
+    if lines:
+        posts.append({"text": "🌎 美股與總經\n\n" + "\n".join(lines), "visuals": visuals("美股", "利率與匯率")[:4]})
+
+    # ---- 多空總結＋明日觀察
+    txt = (f"⚖️ 多空總結\n\n🐂 多方：{'、'.join(bull[:4]) or '暫時沒有'}\n🐻 空方：{'、'.join(bear[:4]) or '暫時沒有'}\n"
+           f"🐢 龜爺：{v['verdict']}\n\n👀 接下來觀察\n" + "\n".join(f"▪️ {w}" for w in v["watch_pts"]))
+    posts.append({"text": txt, "visuals": visuals("多空總結")[1:2] or visuals("多空總結")[:1]})
+    posts.append({"text": f"🎬 影片完整版：{{youtube_url}}\n\n⚠️ 資料整理，不構成投資建議。\n資料：Yahoo Finance、臺灣證券交易所", "visuals": []})
+    return posts

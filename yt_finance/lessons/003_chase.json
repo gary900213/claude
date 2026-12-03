@@ -182,5 +182,15 @@
         ]
       }
     ]
+  },
+  "thread": {
+    "hook": "台股過去 {yd_years} 年，平均每年都會從高點回檔 {yd_avg_drop} 📉\n但其中 {yd_pos} 年最後是賺的",
+    "calc": [
+      "{yd_first}～{yd_last} 年，平均年內回檔 {yd_avg_drop}",
+      "有 {yd_big} 年曾經跌超過 10%",
+      "{yd_years} 年裡有 {yd_pos} 年全年上漲",
+      "最慘是 {yd_worst_year}，年內最多跌 {yd_worst}"
+    ],
+    "takeaway": "市場每年都會跌，這是正常的，不是世界末日。"
   }
 }

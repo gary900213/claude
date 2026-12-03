@@ -96,7 +96,7 @@
         "lines": [
           [
             "guiye",
-            "我們用真實數據回測看看。從 {dca_start}開始，每個月投入 {dca_monthly} 元，買{dca_name}，連續 {dca_years} 年。"
+            "我們用真實數據回測看看。從 {dca_start}開始，每個月投入 {dca_monthly} 元，買進{dca_name}，連續 {dca_years} 年。"
           ],
           [
             "duoduo",
@@ -104,7 +104,7 @@
           ],
           [
             "guiye",
-            "總共投入 {dca_invested}元，最後市值大約 {dca_final}元，報酬率大約 {dca_ret}。這是用含息調整後的價格計算的。"
+            "總共投入 {dca_invested}元，最後市值大約 {dca_final}元，報酬率大約 {dca_ret}。這裡用加權指數模擬，沒有算股息，也沒有算費用。"
           ],
           [
             "kongkong",
@@ -172,5 +172,15 @@
         ]
       }
     ]
+  },
+  "thread": {
+    "hook": "每月 5,000 元買台股大盤，10 年後變多少？💰\n用真實數據回測給你看",
+    "calc": [
+      "{dca_start}起，每月 5,000 元，共投入 {dca_invested}",
+      "10 年後約 {dca_final}（{dca_ret}）",
+      "過程中帳面最多虧 {dca_worst}",
+      "以加權指數模擬，未含股息與費用"
+    ],
+    "takeaway": "設定好之後，最難的就是什麼都不做。"
   }
 }

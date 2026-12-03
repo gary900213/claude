@@ -16,6 +16,8 @@ from yt_finance.data import Series
 from yt_finance.render import TALL, WIDE
 
 ROOT = Path(__file__).resolve().parent
+EMOJI = {"duoduo": "🐂", "kongkong": "🐻", "guiye": "🐢"}
+NAMES = {"duoduo": "多多", "kongkong": "空空", "guiye": "龜爺"}
 WEEK = "一二三四五六日"
 PANEL_W = (WIDE.panel[2] - WIDE.panel[0] - 40, WIDE.panel[3] - WIDE.panel[1] - 40)
 PANEL_T = (TALL.panel[2] - TALL.panel[0] - 40, TALL.panel[3] - TALL.panel[1] - 40)
@@ -115,8 +117,19 @@ def macro(mac: dict, m: dict[str, Series]) -> dict:
         else "這次的數據我也挑不太出毛病，不過市場常常是消息出來前就先反應了。")
     say("guiye", "經濟數據每個月都會更新，單一個月不代表趨勢。重要的是看方向有沒有改變。"
                  "以上只是數據整理，不是投資建議。我們下次見！")
+    vis = [x["visual"] for x in segs if x.get("visual") is not None]
+    tposts = [
+        {"text": f"美國 CPI {cpi:.1f}%（{trend(cpi, cpi0)}），失業率 {un:.1f}% 👀\n這對股市代表什麼？\n\n"
+                 f"▪️ CPI 年增 {cpi:.1f}%（上月 {cpi0:.1f}%）\n▪️ 核心 CPI {core:.1f}%（上月 {core0:.1f}%）\n"
+                 f"▪️ 非農 {'+' if pay >= 0 else ''}{pay * 1000:,.0f} 人（3 個月平均 {pay3 * 1000:,.0f}）\n▪️ 失業率 {un:.1f}%（上月 {un0:.1f}%）\n\n"
+                 f"你覺得降息會延後嗎？留言聊聊 👇\n\n#美股", "visuals": vis[1:3]},
+        {"text": f"⚖️ 多空怎麼看\n\n🐂 多方：{'、'.join(bull) or '暫時沒有亮點'}\n🐻 空方：{'、'.join(bear) or '暫時沒有大風險'}\n"
+                 "🐢 龜爺：單一個月不代表趨勢，重要的是方向有沒有改變。", "visuals": vis[-1:]},
+        {"text": f"🎬 影片完整版：{{youtube_url}}\n\n⚠️ 資料整理，不構成投資建議。資料：美國勞工統計局", "visuals": []},
+    ]
     return {
-        "id": f"macro_{mac['month']}", "label": f"美國經濟數據｜{mac['month']}", "segments": segs,
+        "id": f"macro_{mac['month']}",
+        "thread_posts": tposts, "label": f"美國經濟數據｜{mac['month']}", "segments": segs,
         "title": f"【經濟數據】美國 CPI {cpi:.1f}%、失業率 {un:.1f}%｜這對股市代表什麼？｜多空龜財經",
         "description": f"{mac['month']}美國經濟數據白話解讀：CPI、核心 CPI、非農就業、失業率，以及對股市的影響。\n\n資料來源：美國勞工統計局（BLS）、Yahoo Finance",
         "tags": ["CPI", "通膨", "非農", "失業率", "聯準會", "降息", "美股", "總體經濟", "財經"],
@@ -135,6 +148,21 @@ def load_lessons() -> list[dict]:
 
 def lesson(t: dict) -> dict:
     card = cards.point_card(t["card_title"], t["points"], PANEL_T)
+    tposts = None
+    if t.get("thread"):
+        from yt_finance import calc
+        vals: dict = {}
+        for chap in t.get("long", {}).get("chapters", []):
+            if "calc" in chap["card"]:
+                vals.update(calc.CALCS[chap["card"]["calc"]](PANEL_W)[1])
+        tt = t["thread"]
+        tposts = [
+            {"text": tt["hook"].format(**vals) + "\n\n" + "\n".join(f"▪️ {p}" for p in t["points"])
+                     + "\n\n你有遇過這種狀況嗎？留言聊聊 👇\n\n#理財", "visuals": [card]},
+            {"text": "\n\n".join(f"{EMOJI[w]} {NAMES[w]}：{x}" for w, x in t["lines"]), "visuals": []},
+            {"text": ("" if any(tt["takeaway"][:8] in x for _, x in t["lines"]) else f"🐢 龜爺：{tt['takeaway']}\n\n")
+                     + "🎬 影片：{youtube_url}\n\n⚠️ 理財觀念分享，不構成投資建議。", "visuals": []},
+        ]
     segs = [{"who": who, "text": text, "visual": card if i == 0 else None} for i, (who, text) in enumerate(t["lines"])]
     if t.get("long"):
         segs.append({"who": "guiye", "text": "想看實際算給你看的完整版，記得到頻道找「賺錢心經完整版」喔！", "visual": None, "video_only": True})
@@ -143,6 +171,7 @@ def lesson(t: dict) -> dict:
         "description": t["title"] + "\n\n" + "\n".join(f"・{p}" for p in t["points"]) + "\n\n#理財 #投資 #賺錢 #Shorts",
         "tags": ["理財", "投資", "賺錢", "理財觀念", "存錢", "Shorts"],
         "thumb": [(t["card_title"][:8], (255, 255, 255))], "thumb_who": "guiye", "tall": True,
+        "thread_posts": tposts,
         "thread": {"title": t["card_title"], "points": t["points"], "tag": "理財", "ask": "你有遇過這種狀況嗎？留言聊聊 👇"},
     }
 
@@ -154,6 +183,7 @@ def guide(t: dict) -> dict:
     lg = t["long"]
     vals: dict = {}
     segs: list[dict] = []
+    chaps: list[tuple[str, dict, object]] = []
     for chap in lg["chapters"]:
         spec = chap["card"]
         if "calc" in spec:
@@ -161,8 +191,31 @@ def guide(t: dict) -> dict:
             vals.update(v)
         else:
             img = cards.point_card(spec["points"]["title"], spec["points"]["points"], PANEL_W)
+        chaps.append((chap["name"], spec, img))
         for i, (who, text) in enumerate(chap["lines"]):
             segs.append({"who": who, "text": text.format(**vals), "visual": img if i == 0 else None, "chapter": chap["name"]})
+
+    # Threads 專用文案：鉤子 → 每章重點條列 → 龜爺一句話＋影片連結
+    tt = t["thread"]
+    body = [(n, sp, im) for n, sp, im in chaps if n != "開場"]
+    calc_img = next((im for _, sp, im in chaps if "calc" in sp), None)
+    main = (tt["hook"].format(**vals) + "\n\n這串幫你整理：\n" + "\n".join(f"▪️ {n}" for n, _, _ in body)
+            + "\n\n你現在做到哪一步了？留言聊聊 👇\n\n#理財")
+    tposts = [{"text": main, "visuals": [calc_img or chaps[0][2]]}]
+    for n, sp, im in body:
+        bullets = [b.format(**vals) for b in tt["calc"]] if "calc" in sp else sp["points"]["points"]
+        tposts.append({"text": f"📌 {n}\n\n" + "\n".join(f"▪️ {b}" for b in bullets), "visuals": [im]})
+    # 短的相鄰章節合併成一則，串文不要拖太長
+    merged = [tposts[0]]
+    for p in tposts[1:]:
+        last = merged[-1]
+        if len(merged) > 1 and len(last["text"]) + len(p["text"]) <= 220:
+            last["text"] += "\n\n" + p["text"]
+            last["visuals"] += p["visuals"]
+        else:
+            merged.append(p)
+    tposts = merged
+    tposts.append({"text": f"🐢 龜爺：{tt['takeaway']}\n\n🎬 影片完整版：{{youtube_url}}\n\n⚠️ 理財觀念分享，不構成投資建議。", "visuals": []})
     points = "\n".join(f"・{p}" for p in t["points"])
     return {
         "id": f"guide_{t['id']}", "label": "賺錢心經完整版", "segments": segs, "title": lg["title"],
@@ -170,6 +223,5 @@ def guide(t: dict) -> dict:
                        "影片中的計算與圖表由程式依公式或公開歷史資料（Yahoo Finance）產生，假設條件標示於圖上，僅為示意。",
         "tags": ["理財", "投資", "賺錢", "理財觀念", "存錢", "複利", "ETF", "定期定額", "財經"],
         "thumb": [(t["card_title"][:10], (255, 255, 255)), ("實際算給你看", (255, 214, 120))], "thumb_who": "guiye", "tall": False,
-        "thread": {"title": t["card_title"], "points": t["points"], "tag": "理財", "ask": "你現在做到哪一步了？留言聊聊 👇",
-                   "skip_first_chapter": True},
+        "thread_posts": tposts,
     }
