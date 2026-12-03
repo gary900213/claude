@@ -36,7 +36,7 @@ def fv_monthly(monthly: float, rate: float, years: int, start: float = 0) -> lis
     return out
 
 
-def _lines(series: list[tuple[str, list[float], str]], title: str, size, xlabel="年", yfmt=wan, note: str = "") -> Image.Image:
+def _lines(series: list[tuple[str, list[float], str]], title: str, size, xlabel="年", yfmt=wan, note: str = "", legend="upper left") -> Image.Image:
     fig, ax = _fig(size)
     for name, ys, color in series:
         ax.plot(range(len(ys)), ys, lw=4, color=color, label=name)
@@ -46,7 +46,7 @@ def _lines(series: list[tuple[str, list[float], str]], title: str, size, xlabel=
     ax.tick_params(labelsize=17, colors="#555")
     ax.set_xlabel(xlabel, fontsize=18, color="#555")
     ax.grid(alpha=0.25)
-    ax.legend(fontsize=19, loc="upper left", framealpha=0.85)
+    ax.legend(fontsize=19, loc=legend, framealpha=0.85)
     ax.set_title(title, fontsize=30, loc="left", weight="bold", color="#28283a", pad=16)
     if note:
         fig._note = note
@@ -275,3 +275,104 @@ def diversify(size, years=10):
 
 CALCS = {"compound": compound, "emergency": emergency, "pay_yourself": pay_yourself, "leverage": leverage, "fees": fees,
          "car": car, "dca": dca, "yearly_drops": yearly_drops, "diversify": diversify}
+
+
+# ------------------------------------------------------------------ 第二批主題
+def inflation(size, amount=1_000_000, years=30, rates=(0.02, 0.03), deposit=0.017):
+    series, vals = [], {}
+    colors = [ORANGE, RED]
+    for r, c in zip(rates, colors):
+        ys = [amount / (1 + r) ** y for y in range(years + 1)]
+        series.append((f"通膨 {r * 100:.0f}%：實際購買力", ys, c))
+        vals[f"pp{int(r * 100)}_20"] = wan(ys[20])
+        vals[f"pp{int(r * 100)}_30"] = wan(ys[30])
+    real = [amount * ((1 + deposit) / (1 + rates[0])) ** y for y in range(years + 1)]
+    series.append((f"放定存 {deposit * 100:.1f}%（扣掉 2% 通膨）", real, BLUE))
+    img = _lines(series, f"{wan(amount)}放著不動，購買力剩多少？", size, note="示意：通膨與定存利率皆為假設值、固定不變", legend="lower left")
+    vals.update({"amount": wan(amount), "half2": f"{72 / (rates[0] * 100):.0f}", "dep": f"{deposit * 100:.1f}%",
+                 "dep_real_30": wan(real[30])})
+    return img, vals
+
+
+def credit_card(size, balance=50_000, apr=0.15, pays=(2_000, 3_000, 5_000)):
+    rows, vals = [], {}
+    r = apr / 12
+    for pay in pays:
+        bal, months, interest = float(balance), 0, 0.0
+        while bal > 0 and months < 600:
+            i = bal * r
+            interest += i
+            bal = bal + i - pay
+            months += 1
+        rows.append([f"每月繳 {pay:,} 元", f"{months} 個月", (f"{interest:,.0f} 元", cards.UP)])
+        vals[f"m{pay}"] = months
+        vals[f"i{pay}"] = f"{interest:,.0f}"
+    rows.append([("一次繳清", cards.DOWN), ("當月", cards.DOWN), ("0 元", cards.DOWN)])
+    img = cards.grid_card(f"刷了 {balance:,} 元，用循環慢慢還（年利率 {apr * 100:.0f}%）", ["還款方式", "還清時間", "總利息"], rows, size,
+                          note="示意：以每月複利計算，未含違約金與手續費")
+    vals.update({"balance": f"{balance:,}", "apr": f"{apr * 100:.0f}%"})
+    return img, vals
+
+
+def retirement(size, expense=40_000, real=0.04, ages=(25, 35, 45), retire_age=65):
+    target = expense * 12 * 25  # 4% 法則
+    r = (1 + real) ** (1 / 12) - 1
+    rows, vals = [], {}
+    for a in ages:
+        n = (retire_age - a) * 12
+        monthly = target * r / ((1 + r) ** n - 1)
+        rows.append([f"{a} 歲開始", f"{retire_age - a} 年", (f"每月 {monthly:,.0f} 元", cards.UP if a == ages[-1] else cards.INK)])
+        vals[f"a{a}"] = f"{monthly:,.0f}"
+    img = cards.grid_card(f"退休後每月花 {expense:,} 元，要存到 {wan(target)}", ["幾歲開始", "距離 65 歲", "每月要存"], rows, size,
+                          note=f"示意：4% 法則估算目標；以扣除通膨後的實質報酬 {real * 100:.0f}% 計算；未含勞保、勞退給付")
+    vals.update({"target": wan(target), "expense": f"{expense:,}", "real": f"{real * 100:.0f}%"})
+    return img, vals
+
+
+def mortgage(size, price=15_000_000, down=0.2, rate=0.022, years=30, rent=25_000, alt=0.05):
+    loan = price * (1 - down)
+    r, n = rate / 12, years * 12
+    pmt = loan * r / (1 - (1 + r) ** -n)
+    interest = pmt * n - loan
+    dp = price * down
+    dp_fv = dp * (1 + alt) ** years
+    rows = [["房價", wan(price)], [f"頭期款（{down * 100:.0f}%）", wan(dp)], [f"貸款 {years} 年、利率 {rate * 100:.1f}%：每月", f"{pmt:,.0f} 元"],
+            [(f"{years} 年總利息", cards.UP), (wan(interest), cards.UP)], ["同地段租金（假設）：每月", f"{rent:,} 元"],
+            [(f"頭期款改拿去投資（年報酬 {alt * 100:.0f}%），{years} 年後", cards.DOWN), (wan(dp_fv), cards.DOWN)]]
+    img = cards.grid_card("買房 vs 租房：先看數字", ["項目", "金額"], rows, size, note="示意：未含稅費、裝潢、管理費、維修與房價漲跌")
+    return img, {"price": wan(price), "dp": wan(dp), "pmt": f"{pmt:,.0f}", "interest": wan(interest), "rent": f"{rent:,}",
+                 "dp_fv": wan(dp_fv), "rate": f"{rate * 100:.1f}%", "years": years}
+
+
+def dividend(size, price=100, div=5):
+    after = price - div
+    rows = []
+    for name, p_end in (("填息：股價漲回 100 元", price), ("沒填息：停在 95 元", after), ("貼息：再跌到 90 元", after - 5)):
+        total = (p_end + div) / price - 1
+        rows.append([name, f"{p_end} 元", (f"{total * 100:+.0f}%", cards.UP if total > 0 else cards.DOWN if total < 0 else cards.INK)])
+    img = cards.grid_card(f"股價 {price} 元、配息 {div} 元，你真的賺到了嗎？", ["除息後的走勢", "股價", "總報酬（含股息）"], rows, size,
+                          note="除息當天股價會先扣掉股息；單筆股利 2 萬元以上另扣 2.11% 二代健保補充保費")
+    return img, {"price": price, "div": div, "after": after}
+
+
+def budget(size, salary=40_000):
+    rows = [["50% 必要支出", f"{salary * 0.5:,.0f} 元", "房租、餐費、交通、帳單"],
+            ["30% 想要的", f"{salary * 0.3:,.0f} 元", "娛樂、購物、旅遊"],
+            [("20% 存錢與投資", cards.DOWN), (f"{salary * 0.2:,.0f} 元", cards.DOWN), ("預備金、還債、投資", cards.DOWN)]]
+    img = cards.grid_card(f"月薪 {salary:,} 元的 50/30/20 預算法", ["分類", "金額", "例子"], rows, size,
+                          note="比例可以依生活調整，重點是每月先把 20% 撥出來")
+    return img, {"salary": f"{salary:,}", "need": f"{salary * 0.5:,.0f}", "want": f"{salary * 0.3:,.0f}", "save": f"{salary * 0.2:,.0f}"}
+
+
+def recovery(size, losses=(0.1, 0.2, 0.3, 0.5, 0.8)):
+    rows, vals = [], {}
+    for l in losses:
+        need = 1 / (1 - l) - 1
+        rows.append([(f"虧 {l * 100:.0f}%", cards.DOWN), (f"要賺 {need * 100:.1f}%", cards.UP)])
+        vals[f"r{int(l * 100)}"] = f"{need * 100:.1f}%".replace(".0%", "%")
+    img = cards.grid_card("虧損之後，要賺多少才能回本？", ["虧損", "回本需要的漲幅"], rows, size, note="虧得越多，回本越難，而且難度不是線性增加")
+    return img, vals
+
+
+CALCS.update({"inflation": inflation, "credit_card": credit_card, "retirement": retirement, "mortgage": mortgage,
+              "dividend": dividend, "budget": budget, "recovery": recovery})
