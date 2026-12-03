@@ -6,7 +6,9 @@ import { todayStr } from '../domain/format.js';
 
 export async function listRules() {
   const rules = await db.getAll('recurring');
-  return rules.sort((a, b) => a.day - b.day || a.amount - b.amount);
+  // 每月的依日期、每週的排在後面依星期
+  const rank = (r) => (r.freq === 'weekly' ? 100 + r.weekday : r.day);
+  return rules.sort((a, b) => rank(a) - rank(b) || a.amount - b.amount);
 }
 
 export const getRule = (id) => db.get('recurring', id);
@@ -16,8 +18,14 @@ export async function saveRule(id, input) {
   if (!v.ok) throw new ValidationError(v.errors);
   const cur = id ? await db.get('recurring', id) : null;
   if (id && !cur) throw new Error('找不到這個固定收支');
-  // 改了開始月份，就從新的開始月份重新算
-  const lastGenerated = cur && cur.startMonth === v.value.startMonth ? cur.lastGenerated : null;
+  // 改了頻率或開始時間，就從新的開始時間重新算
+  const sameStart =
+    cur &&
+    (cur.freq ?? 'monthly') === v.value.freq &&
+    (v.value.freq === 'weekly'
+      ? cur.startDate === v.value.startDate && cur.weekday === v.value.weekday
+      : cur.startMonth === v.value.startMonth);
+  const lastGenerated = sameStart ? cur.lastGenerated : null;
   const rule = { id: cur?.id ?? db.uid(), ...v.value, lastGenerated };
   await db.put('recurring', rule);
   return rule;
