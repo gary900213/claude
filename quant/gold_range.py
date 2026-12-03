@@ -37,7 +37,7 @@ import pandas as pd  # noqa: E402
 from btc_daily import charts as _style  # noqa: E402,F401 - 共用圖表樣式與中文字型
 from . import backtest as bt  # noqa: E402
 from .carry import SPOT_BASE, SPOT_RAW  # noqa: E402
-from .history import days, fetch_many, months  # noqa: E402
+from .history import fetch_archive  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "docs" / "gold_range"
@@ -66,10 +66,10 @@ def _read_ohlc(blob: bytes) -> pd.DataFrame:
 
 def load_4h(symbol: str = "PAXGUSDT") -> pd.DataFrame:
     today = pd.Timestamp.now(tz="UTC").date()
-    this_month = date(today.year, today.month, 1)
-    rels = [f"monthly/klines/{symbol}/1h/{symbol}-1h-{y}-{m:02d}.zip" for y, m in months(date(2020, 1, 1), this_month)]
-    rels += [f"daily/klines/{symbol}/1h/{symbol}-1h-{d}.zip" for d in days(this_month, today - timedelta(days=1))]
-    h = pd.concat([_read_ohlc(b) for b in fetch_many(rels, base=SPOT_BASE, raw=SPOT_RAW)])
+    blobs = fetch_archive(f"monthly/klines/{symbol}/1h/{symbol}-1h-{{y}}-{{m:02d}}.zip",
+                          f"daily/klines/{symbol}/1h/{symbol}-1h-{{d}}.zip", date(2020, 1, 1), today,
+                          base=SPOT_BASE, raw=SPOT_RAW)
+    h = pd.concat([_read_ohlc(b) for b in blobs])
     h = h[~h.index.duplicated()].sort_index()
     return h.resample("4h").agg({"open": "first", "high": "max", "low": "min", "close": "last",
                                  "volume": "sum"}).dropna()

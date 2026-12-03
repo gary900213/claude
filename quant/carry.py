@@ -38,7 +38,7 @@ import pandas as pd  # noqa: E402
 from btc_daily import charts as _style  # noqa: E402,F401 - 共用圖表樣式與中文字型
 from . import backtest as bt  # noqa: E402
 from .features import add_features  # noqa: E402
-from .history import ROOT, days, fetch_many, load_daily, log, months  # noqa: E402
+from .history import ROOT, fetch_archive, load_daily, log  # noqa: E402
 from .paper import STRATEGIES  # noqa: E402
 from .run_multi import SYMBOLS  # noqa: E402
 from .strategies import trend_signal, vol_scale  # noqa: E402
@@ -68,12 +68,9 @@ def _read_spot(blob: bytes) -> pd.DataFrame:
 
 
 def load_spot_daily(symbol: str, today: date) -> pd.Series:
-    this_month = date(today.year, today.month, 1)
-    rels = [f"monthly/klines/{symbol}/1d/{symbol}-1d-{y}-{m:02d}.zip"
-            for y, m in months(date(2020, 1, 1), this_month)]
-    rels += [f"daily/klines/{symbol}/1d/{symbol}-1d-{d}.zip"
-             for d in days(this_month, today - timedelta(days=1))]
-    blobs = fetch_many(rels, base=SPOT_BASE, raw=SPOT_RAW)
+    blobs = fetch_archive(f"monthly/klines/{symbol}/1d/{symbol}-1d-{{y}}-{{m:02d}}.zip",
+                          f"daily/klines/{symbol}/1d/{symbol}-1d-{{d}}.zip", date(2020, 1, 1), today,
+                          base=SPOT_BASE, raw=SPOT_RAW)
     df = pd.concat([_read_spot(b) for b in blobs])
     s = df[~df.index.duplicated()].sort_index()["close"]
     s.index.name = "date"

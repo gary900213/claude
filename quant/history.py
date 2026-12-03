@@ -103,15 +103,38 @@ def fetch_many(rels: list[str], workers: int = 8, base: str = BASE, raw: Path = 
         return [b for b in ex.map(lambda r: fetch_zip(r, base, raw), rels) if b is not None]
 
 
+def fetch_archive(monthly_fmt: str, daily_fmt: str, start: date, today: date,
+                  base: str = BASE, raw: Path = RAW, workers: int = 8) -> list[bytes]:
+    """下載「月檔＋當月日檔」，並處理月初的空窗。
+
+    幣安的上個月月檔通常要到月初 1～2 天後才發布。這段期間如果只抓月檔，上個月的數據會整個不見
+    （2026-12-01、12-02 就發生過）。所以：最近兩個月內，月檔還沒發布的月份，改抓那個月的日檔。
+    更早的月份缺月檔，通常代表合約還沒上市，就不去試日檔（避免大量無用的請求）。
+    monthly_fmt 用 {y}、{m}，daily_fmt 用 {d}。
+    """
+    this_month = date(today.year, today.month, 1)
+    month_list = list(months(start, this_month))
+    rels = [monthly_fmt.format(y=y, m=m) for y, m in month_list]
+    with ThreadPoolExecutor(workers) as ex:
+        blobs = list(ex.map(lambda r: fetch_zip(r, base, raw), rels))
+    out = [b for b in blobs if b is not None]
+    daily_rels = []
+    for (y, m), b in zip(month_list, blobs):
+        first = date(y, m, 1)
+        if b is None and (this_month - first).days <= 62:
+            last = (date(y + 1, 1, 1) if m == 12 else date(y, m + 1, 1)) - timedelta(days=1)
+            daily_rels += [daily_fmt.format(d=d) for d in days(first, min(last, today - timedelta(days=1)))]
+            log(f"月檔還沒發布：{monthly_fmt.format(y=y, m=m).split('/')[-1]}，改用當月日檔")
+    daily_rels += [daily_fmt.format(d=d) for d in days(this_month, today - timedelta(days=1))]
+    return out + fetch_many(daily_rels, workers, base, raw)
+
+
 # ---------------------------------------------------------------- 各資料集
 
 def load_klines(today: date, symbol: str = SYMBOL) -> pd.DataFrame:
-    this_month = date(today.year, today.month, 1)
-    rels = [f"monthly/klines/{symbol}/1h/{symbol}-1h-{y}-{m:02d}.zip"
-            for y, m in months(KLINE_START, this_month)]
-    rels += [f"daily/klines/{symbol}/1h/{symbol}-1h-{d}.zip"
-             for d in days(this_month, today - timedelta(days=1))]
-    df = pd.concat([read_csv_from_zip(b, KLINE_COLS) for b in fetch_many(rels)], ignore_index=True)
+    blobs = fetch_archive(f"monthly/klines/{symbol}/1h/{symbol}-1h-{{y}}-{{m:02d}}.zip",
+                          f"daily/klines/{symbol}/1h/{symbol}-1h-{{d}}.zip", KLINE_START, today)
+    df = pd.concat([read_csv_from_zip(b, KLINE_COLS) for b in blobs], ignore_index=True)
     df["time"] = pd.to_datetime(df["open_time"].astype("int64"), unit="ms", utc=True)
     keep = ["open", "high", "low", "close", "volume", "quote_volume", "taker_buy_volume"]
     df = df.drop_duplicates("time").sort_values("time").set_index("time")[keep].astype(float)
