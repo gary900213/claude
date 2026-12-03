@@ -9,6 +9,11 @@ import { catMap, emptyState, esc, groupedList, monthSwitcher, summaryCards } fro
 // 篩選條件在切換頁面時保留
 const filters = { categoryId: '', keyword: '', allMonths: false };
 
+/** 從其他頁面帶篩選條件過來（例如統計頁點某個類別） */
+export function setListFilter(patch) {
+  Object.assign(filters, patch);
+}
+
 export async function render(el, ctx) {
   const month = isMonthStr(ctx.param) ? ctx.param : monthOf(todayStr());
   const [txs, cats] = await Promise.all([listByMonth(month), listCategories({ includeHidden: true })]);

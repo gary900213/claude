@@ -54,3 +54,21 @@ export function budgetStatus(monthTxs, budgets, categories, month, today) {
 
 /** 使用比例對應的狀態：ok／warn（80% 以上）／over（超過） */
 export const budgetLevel = (ratio) => (ratio > 1 ? 'over' : ratio >= 0.8 ? 'warn' : 'ok');
+
+const money = (n) => `$${Math.round(n).toLocaleString('en-US')}`;
+
+/**
+ * 記一筆支出之後要不要提醒預算：這個類別或總預算用到 80% 以上時回傳提醒，否則回傳 null。
+ * status 是記完之後的 budgetStatus()。超支優先於「快用完」，類別優先於總預算。
+ */
+export function budgetAlert(status, categoryId) {
+  const row = status.categories.find((r) => r.category.id === categoryId);
+  const candidates = [];
+  if (row) candidates.push({ name: row.category.name, over: row.over, ratio: row.ratio, remaining: row.remaining });
+  if (status.total) candidates.push({ name: '總預算', over: status.total.over, ratio: status.total.ratio, remaining: status.total.remaining });
+  const over = candidates.find((c) => c.over);
+  if (over) return { level: 'over', text: `${over.name}本月已超支 ${money(-over.remaining)}` };
+  const warn = candidates.find((c) => c.ratio >= 0.8);
+  if (warn) return { level: 'warn', text: `${warn.name}本月已用 ${Math.round(warn.ratio * 100)}%，還剩 ${money(warn.remaining)}` };
+  return null;
+}

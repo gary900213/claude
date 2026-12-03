@@ -75,3 +75,34 @@ test('buildCSV：BOM、舊到新、跳脫逗號引號與公式', () => {
   assert.equal(lines[1], "2026-11-01,收入,薪資,500,'=1+1");
   assert.equal(lines[2], '2026-11-02,支出,餐飲,100,"便當, ""大"""');
 });
+
+test('frequentEntries：出現 2 次以上才算，次數多、最近的優先', async () => {
+  const { frequentEntries } = await import('../../docs/ledger/js/domain/stats.js');
+  const mk = (date, categoryId, amount, note, createdAt) => ({ type: 'expense', date, categoryId, amount, note, createdAt });
+  const list = [
+    mk('2026-11-01', 'food', 90, '午餐便當', 1), mk('2026-11-02', 'food', 90, '午餐便當', 2), mk('2026-11-03', 'food', 90, '午餐便當', 3),
+    mk('2026-11-01', 'transport', 30, '捷運', 4), mk('2026-11-05', 'transport', 30, '捷運', 5),
+    mk('2026-11-02', 'food', 60, '咖啡', 6), mk('2026-11-04', 'food', 60, '咖啡', 7),
+    mk('2026-11-02', 'food', 300, '火鍋', 8),
+    mk('2026-11-02', 'food', 90, '', 9), mk('2026-11-03', 'food', 90, '', 10),
+    { type: 'income', date: '2026-11-05', categoryId: 'salary', amount: 50000, note: '薪水', createdAt: 11 },
+    { type: 'income', date: '2026-10-05', categoryId: 'salary', amount: 50000, note: '薪水', createdAt: 12 },
+  ];
+  assert.deepEqual(frequentEntries(list, 'expense').map((e) => [e.note, e.count]), [['午餐便當', 3], ['捷運', 2], ['咖啡', 2]]);
+  assert.deepEqual(frequentEntries(list, 'income').map((e) => e.note), ['薪水']);
+  assert.equal(frequentEntries(list, 'expense', 1).length, 1);
+});
+
+test('budgetAlert：超支優先、80% 提醒、沒設定不提醒', async () => {
+  const { budgetAlert, budgetStatus } = await import('../../docs/ledger/js/domain/budget.js');
+  const cats = [{ id: 'food', type: 'expense', name: '餐飲' }, { id: 'transport', type: 'expense', name: '交通' }];
+  const tx = (categoryId, amount) => ({ type: 'expense', categoryId, amount, date: '2026-11-10' });
+  const st = (txs, budgets) => budgetStatus(txs, budgets, cats, '2026-11', '2026-11-10');
+  assert.equal(budgetAlert(st([tx('food', 100)], []), 'food'), null);
+  assert.equal(budgetAlert(st([tx('food', 700)], [{ id: 'food', amount: 1000 }]), 'food'), null);
+  assert.equal(budgetAlert(st([tx('food', 850)], [{ id: 'food', amount: 1000 }]), 'food').text, '餐飲本月已用 85%，還剩 $150');
+  assert.equal(budgetAlert(st([tx('food', 1200)], [{ id: 'food', amount: 1000 }]), 'food').text, '餐飲本月已超支 $200');
+  assert.equal(budgetAlert(st([tx('transport', 9000)], [{ id: 'total', amount: 10000 }]), 'transport').text, '總預算本月已用 90%，還剩 $1,000');
+  const both = st([tx('food', 900), tx('transport', 600)], [{ id: 'food', amount: 1000 }, { id: 'total', amount: 1200 }]);
+  assert.equal(budgetAlert(both, 'food').level, 'over');
+});

@@ -103,3 +103,25 @@ export function expenseThroughDay(txs, month, day) {
     0,
   );
 }
+
+/**
+ * 常記的項目（同類別、同備註、同金額出現 2 次以上），次數多的優先，同次數時最近記的優先。
+ * 給「記一筆」畫面的快速按鈕用。
+ */
+export function frequentEntries(txs, type, limit = 4) {
+  const groups = new Map();
+  for (const t of txs) {
+    if (t.type !== type || !t.note) continue;
+    const key = `${t.categoryId}|${t.note}|${t.amount}`;
+    const g = groups.get(key) ?? { categoryId: t.categoryId, note: t.note, amount: t.amount, count: 0, last: '' };
+    g.count += 1;
+    const stamp = `${t.date}|${String(t.createdAt).padStart(15, '0')}`;
+    if (stamp > g.last) g.last = stamp;
+    groups.set(key, g);
+  }
+  return [...groups.values()]
+    .filter((g) => g.count >= 2)
+    .sort((a, b) => b.count - a.count || (a.last < b.last ? 1 : -1))
+    .slice(0, limit)
+    .map((g) => ({ categoryId: g.categoryId, note: g.note, amount: g.amount, count: g.count }));
+}
