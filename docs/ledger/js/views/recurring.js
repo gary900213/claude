@@ -1,8 +1,11 @@
 // 固定收支：列表（#recurring）與新增／編輯表單（#recurring-new、#recurring-<id>）。
 import { deleteRule, generateDue, getRule, listRules, saveRule } from '../services/recurring.js';
 import { listCategories } from '../services/categories.js';
-import { dueDates, nextDate, suggestStartMonth } from '../domain/recurring.js';
-import { formatAmount, isMonthStr, todayStr } from '../domain/format.js';
+import {
+  describeRule, dueDates, nextDate, suggestStartDate, suggestStartMonth, WEEKDAY_NAMES,
+} from '../domain/recurring.js';
+import { addDays, formatAmount, isMonthStr, todayStr, weekdayOf } from '../domain/format.js';
+import { isValidDate } from '../domain/validate.js';
 import { MAX_NOTE, ValidationError } from '../domain/validate.js';
 import { goBack } from '../router.js';
 import { catMap, categoryGrid, confirmDialog, emptyState, esc, subHeader, toast } from './components.js';
@@ -28,7 +31,7 @@ async function renderList(el) {
         <span class="tx-icon" aria-hidden="true">${esc(cat?.icon ?? '❔')}</span>
         <span class="tx-main">
           <span class="tx-cat">${esc(r.note || cat?.name || '未知類別')}</span>
-          <span class="tx-note">每月 ${r.day} 日・${next ? `下次 ${slash(next)}` : '已暫停'}</span>
+          <span class="tx-note">${describeRule(r)}・${next ? `下次 ${slash(next)}` : '已暫停'}</span>
         </span>
         <span class="tx-amt ${r.type}">${r.type === 'expense' ? '-' : '+'}${formatAmount(r.amount)}</span>
       </a></li>`;
@@ -39,7 +42,7 @@ async function renderList(el) {
     <section class="card">
       ${rules.length ? `<ul class="tx-list">${rules.map(row).join('')}</ul>` : emptyState('還沒有固定收支')}
       <a class="btn block" href="#recurring-new">＋ 新增固定收支</a>
-      <p class="hint">像房租、薪水、訂閱費這種每月固定的收支，設定好之後，每次打開記帳本時會自動把到期的記進去。自動記入的紀錄會標示「固定」，一樣可以修改或刪除。</p>
+      <p class="hint">像房租、薪水、訂閱費、通勤票這種每月或每週固定的收支，設定好之後，每次打開記帳本時會自動把到期的記進去。自動記入的紀錄會標示「固定」，一樣可以修改或刪除。</p>
     </section>`;
   el.querySelector('[data-act="back"]').addEventListener('click', () => goBack('#prefs'));
 }
@@ -55,7 +58,11 @@ async function renderForm(el, id) {
   const allCats = await listCategories({ includeHidden: true });
   const state = { type: rule?.type ?? 'expense', categoryId: rule?.categoryId ?? null };
   const day0 = rule?.day ?? Number(today.slice(8));
+  const weekday0 = rule?.weekday ?? weekdayOf(today);
+  let freq = rule?.freq === 'weekly' ? 'weekly' : 'monthly';
   let startTouched = Boolean(rule);
+  // 建議開始日期從哪天算起：改了既有規則的頻率時從明天算，避免今天又記一次
+  let suggestFrom = today;
 
   el.innerHTML = `
     ${subHeader(rule ? '編輯固定收支' : '新增固定收支')}
@@ -81,7 +88,12 @@ async function renderForm(el, id) {
       </label>
       <p class="field-error" data-err="note"></p>
 
-      <div class="field-row">
+      <div class="segmented small freq" role="radiogroup" aria-label="多久一次">
+        <button type="button" role="radio" data-freq="monthly">每月</button>
+        <button type="button" role="radio" data-freq="weekly">每週</button>
+      </div>
+
+      <div class="field-row" data-monthly>
         <label class="field">
           <span>每月幾號</span>
           <select name="day">
@@ -95,8 +107,24 @@ async function renderForm(el, id) {
           <input type="month" name="startMonth" value="${rule?.startMonth ?? suggestStartMonth(day0, today)}">
         </label>
       </div>
+      <div class="field-row" data-weekly>
+        <label class="field">
+          <span>每週星期幾</span>
+          <select name="weekday">
+            ${[1, 2, 3, 4, 5, 6, 0]
+              .map((w) => `<option value="${w}" ${w === weekday0 ? 'selected' : ''}>星期${WEEKDAY_NAMES[w]}</option>`)
+              .join('')}
+          </select>
+        </label>
+        <label class="field">
+          <span>從哪天開始</span>
+          <input type="date" name="startDate" value="${rule?.startDate ?? suggestStartDate(weekday0, today)}">
+        </label>
+      </div>
       <p class="field-error" data-err="day"></p>
       <p class="field-error" data-err="startMonth"></p>
+      <p class="field-error" data-err="weekday"></p>
+      <p class="field-error" data-err="startDate"></p>
 
       ${
         rule
@@ -122,19 +150,39 @@ async function renderForm(el, id) {
     grid.innerHTML = categoryGrid(cats, state.categoryId);
   }
 
+  function paintFreq() {
+    for (const b of el.querySelectorAll('[data-freq]')) b.setAttribute('aria-checked', String(b.dataset.freq === freq));
+    el.querySelector('[data-monthly]').hidden = freq !== 'monthly';
+    el.querySelector('[data-weekly]').hidden = freq !== 'weekly';
+  }
+
   function preview() {
-    const day = Number(f.day.value);
-    if (!startTouched) f.startMonth.value = suggestStartMonth(day, today);
-    const start = f.startMonth.value;
     const active = f.active ? f.active.checked : true;
     const p = el.querySelector('[data-preview]');
-    if (!isMonthStr(start) || !active) {
-      p.textContent = active ? '' : '暫停中，不會自動記入。';
-      return;
+    let draft;
+    if (freq === 'weekly') {
+      const weekday = Number(f.weekday.value);
+      if (!startTouched) f.startDate.value = suggestStartDate(weekday, suggestFrom);
+      const start = f.startDate.value;
+      if (!isValidDate(start) || !active) {
+        p.textContent = active ? '' : '暫停中，不會自動記入。';
+        return;
+      }
+      // 開始日期、星期都沒改的話，沿用已經產生到哪天
+      const same = rule?.freq === 'weekly' && rule.startDate === start && rule.weekday === weekday;
+      draft = { freq, weekday, startDate: start, lastGenerated: same ? rule.lastGenerated : null, active: true };
+    } else {
+      const day = Number(f.day.value);
+      if (!startTouched) f.startMonth.value = suggestStartMonth(day, suggestFrom);
+      const start = f.startMonth.value;
+      if (!isMonthStr(start) || !active) {
+        p.textContent = active ? '' : '暫停中，不會自動記入。';
+        return;
+      }
+      // 開始月份沒改的話，沿用已經產生到哪個月
+      const same = (rule?.freq ?? 'monthly') === 'monthly' && rule?.startMonth === start;
+      draft = { freq, day, startMonth: start, lastGenerated: same ? rule.lastGenerated : null, active: true };
     }
-    // 開始月份沒改的話，沿用已經產生到哪個月
-    const lastGenerated = rule && rule.startMonth === start ? rule.lastGenerated : null;
-    const draft = { day, startMonth: start, lastGenerated, active: true };
     const due = dueDates(draft, today);
     p.textContent = due.length
       ? `儲存後會馬上記入 ${due.length} 筆（${slash(due[0])}${due.length > 1 ? ` ～ ${slash(due.at(-1))}` : ''}）。`
@@ -148,7 +196,16 @@ async function renderForm(el, id) {
   el.addEventListener('click', async (e) => {
     const typeBtn = e.target.closest('[data-type]');
     const catBtn = e.target.closest('[data-cat]');
-    if (typeBtn && typeBtn.dataset.type !== state.type) {
+    const freqBtn = e.target.closest('[data-freq]');
+    if (freqBtn && freqBtn.dataset.freq !== freq) {
+      freq = freqBtn.dataset.freq;
+      if (rule) {
+        startTouched = false;
+        suggestFrom = addDays(today, 1);
+      }
+      paintFreq();
+      preview();
+    } else if (typeBtn && typeBtn.dataset.type !== state.type) {
       state.type = typeBtn.dataset.type;
       paint();
     } else if (catBtn) {
@@ -170,7 +227,7 @@ async function renderForm(el, id) {
       const digits = f.amount.value.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
       if (digits !== f.amount.value) f.amount.value = digits;
     }
-    if (e.target === f.startMonth) startTouched = true;
+    if (e.target === f.startMonth || e.target === f.startDate) startTouched = true;
     const p = el.querySelector(`[data-err="${e.target.name}"]`);
     if (p) p.textContent = '';
     preview();
@@ -184,8 +241,11 @@ async function renderForm(el, id) {
       amount: f.amount.value,
       categoryId: state.categoryId,
       note: f.note.value,
+      freq,
       day: f.day.value,
       startMonth: f.startMonth.value,
+      weekday: f.weekday.value,
+      startDate: f.startDate.value,
       active: f.active ? f.active.checked : true,
     };
     try {
@@ -201,5 +261,6 @@ async function renderForm(el, id) {
   });
 
   paint();
+  paintFreq();
   preview();
 }

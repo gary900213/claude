@@ -82,17 +82,23 @@ export function validateCategory(input, categories, selfId = null) {
 export function validateRecurring(input, categories) {
   const base = validateTransaction({ ...input, date: '2000-01-01' }, categories);
   const errors = { ...base.errors };
-  const day = Number(input.day);
-  if (!Number.isInteger(day) || day < 1 || day > 31) errors.day = '請選擇每月幾號';
-  if (!isMonth(input.startMonth)) errors.startMonth = '請選擇開始月份';
+  const weekly = input.freq === 'weekly';
+  let schedule;
+  if (weekly) {
+    const weekday = Number(input.weekday);
+    if (!Number.isInteger(weekday) || weekday < 0 || weekday > 6) errors.weekday = '請選擇每週星期幾';
+    if (!isValidDate(input.startDate)) errors.startDate = '請選擇開始日期';
+    schedule = { freq: 'weekly', weekday, startDate: input.startDate };
+  } else {
+    const day = Number(input.day);
+    if (!Number.isInteger(day) || day < 1 || day > 31) errors.day = '請選擇每月幾號';
+    if (!isMonth(input.startMonth)) errors.startMonth = '請選擇開始月份';
+    schedule = { freq: 'monthly', day, startMonth: input.startMonth };
+  }
   const ok = Object.keys(errors).length === 0;
   if (!ok) return { ok, errors, value: null };
   const { type, amount, categoryId, note } = base.value;
-  return {
-    ok,
-    errors,
-    value: { type, amount, categoryId, note, day, startMonth: input.startMonth, active: input.active !== false },
-  };
+  return { ok, errors, value: { type, amount, categoryId, note, ...schedule, active: input.active !== false } };
 }
 
 /** 預算金額：空白或 0 代表不設定 */
@@ -166,7 +172,8 @@ export function validateBackup(data) {
     const v = validateRecurring(r, categories);
     if (!v.ok) return fail(`固定收支「${r.note || i + 1}」：${Object.values(v.errors)[0]}`);
     ruleIds.add(r.id);
-    recurring.push({ id: r.id, ...v.value, lastGenerated: isMonth(r.lastGenerated) ? r.lastGenerated : null });
+    const lastOk = v.value.freq === 'weekly' ? isValidDate(r.lastGenerated) : isMonth(r.lastGenerated);
+    recurring.push({ id: r.id, ...v.value, lastGenerated: lastOk ? r.lastGenerated : null });
   }
 
   return { ok: true, error: null, value: { categories, transactions, budgets, recurring } };

@@ -7,6 +7,21 @@ export function toDateStr(d) {
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 }
 
+const parseDate = (date) => {
+  const [y, m, d] = date.split('-').map(Number);
+  return new Date(y, m - 1, d);
+};
+
+/** "2026-12-30" 加 3 天 → "2027-01-02" */
+export function addDays(date, n) {
+  const d = parseDate(date);
+  d.setDate(d.getDate() + n);
+  return toDateStr(d);
+}
+
+/** 星期幾：0 = 週日 … 6 = 週六 */
+export const weekdayOf = (date) => parseDate(date).getDay();
+
 export const todayStr = () => toDateStr(new Date());
 
 export const monthOf = (date) => date.slice(0, 7);
