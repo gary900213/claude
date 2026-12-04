@@ -6,7 +6,7 @@ import { changeRatio, daysElapsed, expenseThroughDay, groupByCategory, monthlyTr
 import { replaceRoute } from '../router.js';
 import { setListFilter } from './list.js';
 import { categoryColors, emptyState, esc, monthSwitcher, summaryCards } from './components.js';
-import { drawBars, drawDonut } from './charts.js';
+import { animateChart, drawBars, drawDonut } from './charts.js';
 
 const TREND_MONTHS = 6;
 
@@ -122,15 +122,17 @@ export async function render(el, ctx) {
 
   // 圖表要等元素放進畫面、量得到寬度之後才畫
   return () => {
-    const draw = () => {
+    const draw = (progress = 1) => {
+      if (!el.isConnected) return;
       const donut = el.querySelector('[data-chart="donut"]');
       if (donut) {
-        drawDonut(donut, groups.map((g) => ({ value: g.total, color: colorOf(g.categoryId) })), summary.expense);
+        drawDonut(donut, groups.map((g) => ({ value: g.total, color: colorOf(g.categoryId) })), summary.expense, progress);
       }
-      drawBars(el.querySelector('[data-chart="bars"]'), trend);
+      drawBars(el.querySelector('[data-chart="bars"]'), trend, progress);
     };
-    draw();
-    const redraw = () => (el.isConnected ? draw() : cleanup());
+    // 第一次畫的時候播進場動畫；之後縮放視窗、切換深色模式直接重畫
+    animateChart(draw);
+    const redraw = () => (el.isConnected ? draw(1) : cleanup());
     const scheme = matchMedia('(prefers-color-scheme: dark)');
     const cleanup = () => {
       window.removeEventListener('resize', redraw);

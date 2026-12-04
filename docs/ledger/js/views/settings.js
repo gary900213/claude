@@ -29,6 +29,11 @@ export async function render(el) {
     <header class="page-head"><h1>設定</h1></header>
 
     <nav class="card menu" aria-label="進階功能">
+      <a class="menu-row" href="#tutorial">
+        <span class="cat-icon" aria-hidden="true">🎬</span>
+        <span class="cat-row-name">使用教學<small>動畫示範常用操作</small></span>
+        <span class="chev" aria-hidden="true">›</span>
+      </a>
       <a class="menu-row" href="#budget">
         <span class="cat-icon" aria-hidden="true">🎯</span>
         <span class="cat-row-name">每月預算<small data-budget-info></small></span>
