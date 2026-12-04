@@ -3,6 +3,8 @@ import {
   addTransaction, deleteTransaction, getTransaction, listByMonth, listMonths, restoreTransaction, updateTransaction,
 } from '../services/ledger.js';
 import { addCategory, listCategories } from '../services/categories.js';
+import { listAccounts } from '../services/accounts.js';
+import { DEFAULT_ACCOUNT_ID } from '../defaults.js';
 import { getBudgets } from '../services/budget.js';
 import { addMonths, formatAmount, monthOf, todayStr } from '../domain/format.js';
 import { frequentEntries } from '../domain/stats.js';
@@ -17,6 +19,8 @@ export const fullscreen = true;
 
 // 記住支出、收入各自上一次用的類別，連續記帳比較快
 const lastCategory = { expense: null, income: null };
+// 記住上一次用的帳戶（支出、收入各一個；轉帳記住從哪轉到哪）
+const lastAccount = { expense: null, income: null, transfer: null, transferTo: null };
 
 // 「再記一筆一樣的」或「補記 Apple Pay 交易」帶過來的內容
 let prefill = null;
@@ -47,12 +51,16 @@ export async function render(el, ctx) {
   const from = tx ?? (isEdit ? null : prefill);
   prefill = null;
   let allCats = await listCategories({ includeHidden: true });
+  const allAccounts = await listAccounts({ includeHidden: true });
+  const paramType = ['income', 'transfer'].includes(ctx.param) ? ctx.param : 'expense';
   const state = {
-    type: from?.type ?? (ctx.param === 'income' ? 'income' : 'expense'),
+    type: from?.type ?? paramType,
     categoryId: from?.categoryId ?? null,
     expr: from?.amount ? String(from.amount) : '',
+    accountId: from?.accountId ?? (tx ? DEFAULT_ACCOUNT_ID : null),
+    toAccountId: from?.toAccountId ?? null,
   };
-  if (!state.categoryId) state.categoryId = lastCategory[state.type];
+  if (!state.categoryId) state.categoryId = lastCategory[state.type] ?? null;
 
   // 「常用」快速按鈕：只在新增、而且不是複製／補記時顯示，用最近 3 個月的紀錄算
   let quick = { expense: [], income: [] };
@@ -68,6 +76,7 @@ export async function render(el, ctx) {
       <div class="segmented" role="radiogroup" aria-label="收支類型">
         <button type="button" role="radio" data-type="expense">支出</button>
         <button type="button" role="radio" data-type="income">收入</button>
+        <button type="button" role="radio" data-type="transfer">轉帳</button>
       </div>
 
       <div class="amount-field" role="status" aria-label="金額">
@@ -76,6 +85,17 @@ export async function render(el, ctx) {
         <span class="amount-result" data-result></span>
       </div>
       <p class="field-error" data-err="amount"></p>
+
+      <div class="acc-row" data-acc-one>
+        <label class="acc-pick"><span>帳戶</span><select name="account" aria-label="帳戶"></select></label>
+      </div>
+      <div class="acc-row" data-acc-two hidden>
+        <label class="acc-pick"><span>從</span><select name="fromAccount" aria-label="轉出帳戶"></select></label>
+        <span class="acc-arrow" aria-hidden="true">→</span>
+        <label class="acc-pick"><span>到</span><select name="toAccount" aria-label="轉入帳戶"></select></label>
+      </div>
+      <p class="field-error" data-err="accountId"></p>
+      <p class="field-error" data-err="toAccountId"></p>
 
       <div class="quick" data-quick aria-label="常用"></div>
 
@@ -121,10 +141,41 @@ export async function render(el, ctx) {
   const exprEl = el.querySelector('[data-expr]');
   const resultEl = el.querySelector('[data-result]');
 
+  // 帳戶選單：隱藏的帳戶不列出，但這筆紀錄原本用的要留著
+  const usableAccounts = allAccounts.filter((a) => !a.hidden || a.id === tx?.accountId || a.id === tx?.toAccountId);
+  const firstAccount = usableAccounts[0]?.id ?? DEFAULT_ACCOUNT_ID;
+  const accountOptions = (selected) =>
+    usableAccounts
+      .map((a) => `<option value="${esc(a.id)}" ${a.id === selected ? 'selected' : ''}>${esc(a.icon)} ${esc(a.name)}</option>`)
+      .join('');
+
+  function paintAccounts() {
+    const transfer = state.type === 'transfer';
+    el.querySelector('[data-acc-one]').hidden = transfer;
+    el.querySelector('[data-acc-two]').hidden = !transfer;
+    if (transfer) {
+      state.accountId ??= lastAccount.transfer ?? firstAccount;
+      state.toAccountId ??= lastAccount.transferTo ?? usableAccounts.find((a) => a.id !== state.accountId)?.id ?? null;
+      form.elements.fromAccount.innerHTML = accountOptions(state.accountId);
+      form.elements.toAccount.innerHTML = accountOptions(state.toAccountId);
+    } else {
+      state.accountId ??= lastAccount[state.type] ?? firstAccount;
+      form.elements.account.innerHTML = accountOptions(state.accountId);
+    }
+  }
+
   function paint() {
     form.dataset.type = state.type;
     for (const b of el.querySelectorAll('[data-type]')) {
       b.setAttribute('aria-checked', String(b.dataset.type === state.type));
+    }
+    paintAccounts();
+    // 轉帳不用類別，也沒有常用
+    const transfer = state.type === 'transfer';
+    grid.hidden = transfer;
+    if (transfer) {
+      el.querySelector('[data-quick]').innerHTML = '';
+      return;
     }
     // 隱藏的類別不顯示，但正在編輯的紀錄用的類別要留著
     const cats = allCats.filter((c) => c.type === state.type && (!c.hidden || c.id === tx?.categoryId));
@@ -190,7 +241,9 @@ export async function render(el, ctx) {
       showErrors();
     } else if (typeBtn && typeBtn.dataset.type !== state.type) {
       state.type = typeBtn.dataset.type;
-      state.categoryId = lastCategory[state.type];
+      state.categoryId = lastCategory[state.type] ?? null;
+      // 帳戶沿用目前選的（轉帳的「從」就是支出／收入的帳戶）；轉入帳戶重新選
+      state.toAccountId = null;
       paint();
     } else if (e.target.closest('[data-add-cat]')) {
       // 記帳時就能新增類別，存好後自動選上
@@ -209,7 +262,10 @@ export async function render(el, ctx) {
       paint();
       showErrors();
     } else if (e.target.closest('[data-act="copy"]')) {
-      prefill = { type: tx.type, categoryId: tx.categoryId, amount: tx.amount, note: tx.note };
+      prefill = {
+        type: tx.type, categoryId: tx.categoryId, amount: tx.amount, note: tx.note,
+        accountId: tx.accountId ?? DEFAULT_ACCOUNT_ID, toAccountId: tx.toAccountId,
+      };
       location.replace('#add');
     } else if (e.target.closest('[data-act="delete"]')) {
       if (!(await confirmDialog('確定要刪除這筆紀錄嗎？', { ok: '刪除', danger: true }))) return;
@@ -253,12 +309,25 @@ export async function render(el, ctx) {
     if (p) p.textContent = '';
   });
 
+  // 換帳戶時記在 state 裡（切換支出／收入／轉帳重畫選單時用得到）
+  form.addEventListener('change', (e) => {
+    const name = e.target.name;
+    if (name === 'account' || name === 'fromAccount') state.accountId = e.target.value;
+    if (name === 'toAccount') state.toAccountId = e.target.value;
+    if (name === 'fromAccount' || name === 'toAccount') {
+      el.querySelector('[data-err="accountId"]').textContent = '';
+      el.querySelector('[data-err="toAccountId"]').textContent = '';
+    }
+  });
+
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const input = {
       type: state.type,
       amount: state.expr,
-      categoryId: state.categoryId,
+      categoryId: state.type === 'transfer' ? undefined : state.categoryId,
+      accountId: state.type === 'transfer' ? form.elements.fromAccount.value : form.elements.account.value,
+      toAccountId: state.type === 'transfer' ? form.elements.toAccount.value : undefined,
       date: form.elements.date.value,
       note: form.elements.note.value,
     };
@@ -270,7 +339,15 @@ export async function render(el, ctx) {
       else toast(err.message);
       return;
     }
-    if (!isEdit) lastCategory[state.type] = state.categoryId;
+    if (!isEdit) {
+      if (state.type === 'transfer') {
+        lastAccount.transfer = input.accountId;
+        lastAccount.transferTo = input.toAccountId;
+      } else {
+        lastCategory[state.type] = state.categoryId;
+        lastAccount[state.type] = input.accountId;
+      }
+    }
     // Apple Pay 的紀錄改了類別：記住這家店，下次自動用這個類別
     if (isEdit && tx.source === 'applepay' && state.categoryId !== tx.categoryId) {
       await learnCategory(tx.note, state.categoryId);

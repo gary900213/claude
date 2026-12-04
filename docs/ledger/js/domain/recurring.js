@@ -98,6 +98,7 @@ export function generateFor(rule, today, { now = Date.now(), uid }) {
     categoryId: rule.categoryId,
     date,
     note: rule.note,
+    ...(rule.accountId ? { accountId: rule.accountId } : {}),
     recurringId: rule.id,
     createdAt: now + i,
     updatedAt: now + i,

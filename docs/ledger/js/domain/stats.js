@@ -1,5 +1,6 @@
 // 統計、分組、篩選。全部是純函式，輸入一般陣列、輸出新陣列。
 import { addMonths, monthOf, monthRange } from './format.js';
+import { DEFAULT_ACCOUNT_ID } from '../defaults.js';
 
 /** 依日期新到舊排序；同一天依建立時間新到舊 */
 export function sortTransactions(txs) {
@@ -12,8 +13,9 @@ export function summarize(txs) {
   let income = 0;
   let expense = 0;
   for (const t of txs) {
+    // 轉帳只是帳戶之間移動，不算收入也不算支出
     if (t.type === 'income') income += t.amount;
-    else expense += t.amount;
+    else if (t.type === 'expense') expense += t.amount;
   }
   return { income, expense, balance: income - expense };
 }
@@ -28,7 +30,7 @@ export function groupByDate(txs) {
       groups.push(cur);
     }
     cur.items.push(t);
-    cur[t.type] += t.amount;
+    if (t.type === 'income' || t.type === 'expense') cur[t.type] += t.amount;
   }
   return groups;
 }
@@ -57,7 +59,7 @@ export function monthlyTrend(txs, endMonth, n = 6) {
   const rows = new Map(months.map((m) => [m, { month: m, income: 0, expense: 0 }]));
   for (const t of txs) {
     const row = rows.get(monthOf(t.date));
-    if (row) row[t.type] += t.amount;
+    if (row && (t.type === 'income' || t.type === 'expense')) row[t.type] += t.amount;
   }
   return months.map((m) => {
     const r = rows.get(m);
@@ -66,10 +68,15 @@ export function monthlyTrend(txs, endMonth, n = 6) {
 }
 
 /** 依類別與備註關鍵字篩選（關鍵字不分大小寫） */
-export function filterTransactions(txs, { categoryId = '', keyword = '' } = {}) {
+export function filterTransactions(txs, { categoryId = '', keyword = '', accountId = '' } = {}) {
   const kw = keyword.trim().toLowerCase();
+  const inAccount = (t) =>
+    (t.accountId || DEFAULT_ACCOUNT_ID) === accountId || (t.type === 'transfer' && t.toAccountId === accountId);
   return txs.filter(
-    (t) => (!categoryId || t.categoryId === categoryId) && (!kw || t.note.toLowerCase().includes(kw)),
+    (t) =>
+      (!categoryId || t.categoryId === categoryId) &&
+      (!accountId || inAccount(t)) &&
+      (!kw || t.note.toLowerCase().includes(kw)),
   );
 }
 

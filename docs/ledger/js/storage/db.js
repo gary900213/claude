@@ -2,9 +2,9 @@
 // 之後要換成雲端儲存，只需要改這一層。
 
 const DB_NAME = 'ledger';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 // 備份／匯入涵蓋的資料表
-export const DATA_STORES = ['categories', 'transactions', 'budgets', 'recurring'];
+export const DATA_STORES = ['categories', 'transactions', 'budgets', 'recurring', 'accounts'];
 
 let dbPromise = null;
 
@@ -31,6 +31,10 @@ export function openDB() {
         }
         if (!db.objectStoreNames.contains('recurring')) {
           db.createObjectStore('recurring', { keyPath: 'id' });
+        }
+        // v3：帳戶（現金、銀行、信用卡…）
+        if (!db.objectStoreNames.contains('accounts')) {
+          db.createObjectStore('accounts', { keyPath: 'id' });
         }
       };
       req.onsuccess = () => {

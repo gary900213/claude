@@ -1,5 +1,6 @@
 // 預覽版專用：放入範例資料、清空資料。
 import * as db from '../storage/db.js';
+import { ensureAccounts } from './accounts.js';
 import { DEFAULT_CATEGORIES } from '../defaults.js';
 import { buildSample } from '../sample.js';
 import { todayStr } from '../domain/format.js';
@@ -13,7 +14,13 @@ export async function loadSampleOnce() {
   return !hasData;
 }
 
-export const loadSample = () => db.replaceAll(buildSample(todayStr(), db.uid));
+export const loadSample = async () => {
+  await db.replaceAll(buildSample(todayStr(), db.uid));
+  await ensureAccounts();
+};
 
 /** 清空全部紀錄、預算、固定收支，類別恢復預設 */
-export const clearAllData = () => db.replaceAll({ categories: DEFAULT_CATEGORIES });
+export const clearAllData = async () => {
+  await db.replaceAll({ categories: DEFAULT_CATEGORIES });
+  await ensureAccounts();
+};

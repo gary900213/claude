@@ -5,8 +5,11 @@ import { monthRange } from '../domain/format.js';
 import { sortTransactions } from '../domain/stats.js';
 
 /** extra.source = 'applepay'：從 Apple Pay 收件匣補記的紀錄 */
+// 不是使用者輸入、但要跟著紀錄保留的欄位（固定收支、自動記帳的標記）
+const KEEP = ['recurringId', 'source', 'via', 'paired'];
+
 export async function addTransaction(input, extra = {}) {
-  const v = validateTransaction(input, await db.getAll('categories'));
+  const v = validateTransaction(input, await db.getAll('categories'), await db.getAll('accounts'));
   if (!v.ok) throw new ValidationError(v.errors);
   const now = Date.now();
   const source = extra.source === 'applepay' ? { source: 'applepay' } : {};
@@ -18,9 +21,11 @@ export async function addTransaction(input, extra = {}) {
 export async function updateTransaction(id, input) {
   const cur = await db.get('transactions', id);
   if (!cur) throw new Error('找不到這筆紀錄，可能已經被刪除');
-  const v = validateTransaction(input, await db.getAll('categories'));
+  const v = validateTransaction(input, await db.getAll('categories'), await db.getAll('accounts'));
   if (!v.ok) throw new ValidationError(v.errors);
-  const tx = { ...cur, ...v.value, updatedAt: Date.now() };
+  // 重新組一次：例如轉帳改成支出時，舊的轉入帳戶欄位不能留著
+  const kept = Object.fromEntries(KEEP.filter((k) => cur[k] !== undefined).map((k) => [k, cur[k]]));
+  const tx = { id: cur.id, ...v.value, ...kept, createdAt: cur.createdAt, updatedAt: Date.now() };
   await db.put('transactions', tx);
   return tx;
 }

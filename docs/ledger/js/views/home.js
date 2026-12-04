@@ -8,17 +8,21 @@ import { getBudgets } from '../services/budget.js';
 import { budgetStatus } from '../domain/budget.js';
 import { formatAmount, formatMonth, monthOf, todayStr } from '../domain/format.js';
 import { groupByDate, spentOn, summarize } from '../domain/stats.js';
-import { budgetCard, catMap, emptyState, groupedList, summaryCards, toast } from './components.js';
+import { accountMap, budgetCard, catMap, emptyState, esc, groupedList, summaryCards, toast } from './components.js';
+import { currentBalances } from '../services/accounts.js';
+import { netWorth } from '../domain/accounts.js';
+import { formatSigned } from '../domain/format.js';
 
 export async function render(el) {
   const today = todayStr();
   const month = monthOf(today);
-  const [monthTxs, recent, cats, budgets, count] = await Promise.all([
+  const [monthTxs, recent, cats, budgets, count, { accounts, balances }] = await Promise.all([
     listByMonth(month),
     listRecent(20),
     listCategories({ includeHidden: true }),
     getBudgets(),
     countTransactions(),
+    currentBalances(),
   ]);
   const backup = await backupDue(count);
 
@@ -52,12 +56,13 @@ export async function render(el) {
           ? '<a class="card link-card" href="#budget"><span>🎯 設定每月預算，隨時知道還能花多少</span><span aria-hidden="true">›</span></a>'
           : ''
     }
+    ${count ? accountsCard(accounts, balances) : ''}
     <section class="card">
       <div class="section-head">
         <h2>最近紀錄</h2>
         ${recent.length ? '<a href="#list">看全部 ›</a>' : ''}
       </div>
-      ${recent.length ? groupedList(groupByDate(recent), catMap(cats)) : PREVIEW ? emptyState('還沒有任何紀錄，按右下角的「＋」記第一筆吧') : FIRST_STEPS}
+      ${recent.length ? groupedList(groupByDate(recent), catMap(cats), { accounts: accountMap(accounts) }) : PREVIEW ? emptyState('還沒有任何紀錄，按右下角的「＋」記第一筆吧') : FIRST_STEPS}
     </section>`;
 
   bindInstall(el);
@@ -89,3 +94,25 @@ const FIRST_STEPS = `
     <p><a href="#intro">▶️ 30 秒認識記帳本</a>　<a href="#tutorial">🎬 看操作示範 ›</a></p>
     <p class="muted">資料只存在這支手機，別人看不到。記得偶爾到「設定」匯出備份。</p>
   </div>`;
+
+/** 帳戶餘額卡片：每個帳戶目前有多少，信用卡顯示欠款；點帳戶看它的明細 */
+function accountsCard(accounts, balances) {
+  const shown = accounts.filter((a) => !a.hidden || balances.get(a.id));
+  if (shown.length < 2) return '';
+  return `
+    <section class="card">
+      <div class="section-head"><h2>帳戶</h2><a href="#accounts">管理 ›</a></div>
+      <ul class="acc-list">
+        ${shown
+          .map((a) => {
+            const b = balances.get(a.id) ?? 0;
+            const debt = a.kind === 'credit' && b < 0;
+            return `<li><a href="#accounts-${encodeURIComponent(a.id)}">
+              <span>${esc(a.icon)} ${esc(a.name)}</span>
+              <b class="${b < 0 ? 'expense' : ''}">${debt ? `欠 ${formatAmount(-b)}` : formatSigned(b)}</b></a></li>`;
+          })
+          .join('')}
+      </ul>
+      <p class="acc-net"><span>淨資產</span><b>${formatSigned(netWorth(balances))}</b></p>
+    </section>`;
+}

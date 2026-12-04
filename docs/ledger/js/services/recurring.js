@@ -14,7 +14,7 @@ export async function listRules() {
 export const getRule = (id) => db.get('recurring', id);
 
 export async function saveRule(id, input) {
-  const v = validateRecurring(input, await db.getAll('categories'));
+  const v = validateRecurring(input, await db.getAll('categories'), await db.getAll('accounts'));
   if (!v.ok) throw new ValidationError(v.errors);
   const cur = id ? await db.get('recurring', id) : null;
   if (id && !cur) throw new Error('找不到這個固定收支');

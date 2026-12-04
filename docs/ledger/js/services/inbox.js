@@ -41,10 +41,11 @@ export async function saveGistId(input) {
  */
 export function importItems(items) {
   const today = todayStr();
-  return db.run(['transactions', 'categories', 'meta'], 'readwrite', (t) => {
+  return db.run(['transactions', 'categories', 'accounts', 'meta'], 'readwrite', (t) => {
     const result = { added: 0, pending: 0, skipped: 0 };
     const meta = t.objectStore('meta');
     const cats = t.objectStore('categories').getAll();
+    const accountsReq = t.objectStore('accounts').getAll();
     const existingReq = t.objectStore('transactions').getAll();
     const seenReq = meta.get('inboxSeen');
     const learnedReq = meta.get('merchantCategory');
@@ -58,6 +59,8 @@ export function importItems(items) {
       const txs = t.objectStore('transactions');
       // 用來比對「同一筆從兩個管道進來」的紀錄（只看自動記帳的）
       const auto = existingReq.result.filter((x) => x.source === 'applepay' && x.via);
+      // 刷卡自動記的帳記到信用卡帳戶（第一個沒有隱藏的信用卡帳戶）
+      const cardAccount = accountsReq.result.filter((x) => x.kind === 'credit' && !x.hidden).sort((x, y) => x.order - y.order)[0]?.id;
       let now = Date.now();
       for (const item of items) {
         if (!item || seen.has(item.key)) {
@@ -86,6 +89,7 @@ export function importItems(items) {
           continue;
         }
         const tx = toTransaction(item, categoryId, { today, now: now++, uid: db.uid });
+        if (cardAccount) tx.accountId = cardAccount;
         txs.put(tx);
         auto.push(tx);
         result.added += 1;

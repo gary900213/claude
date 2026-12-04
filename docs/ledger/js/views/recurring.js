@@ -1,6 +1,7 @@
 // 固定收支：列表（#recurring）與新增／編輯表單（#recurring-new、#recurring-<id>）。
 import { deleteRule, generateDue, getRule, listRules, saveRule } from '../services/recurring.js';
 import { listCategories } from '../services/categories.js';
+import { listAccounts } from '../services/accounts.js';
 import {
   describeRule, dueDates, nextDate, suggestStartDate, suggestStartMonth, WEEKDAY_NAMES,
 } from '../domain/recurring.js';
@@ -56,6 +57,9 @@ async function renderForm(el, id) {
     return;
   }
   const allCats = await listCategories({ includeHidden: true });
+  const accounts = await listAccounts({ includeHidden: true });
+  // 新的固定收支預設第一個帳戶（通常是現金）；舊規則沒有帳戶也顯示現金
+  const defaultAccount = rule ? 'cash' : accounts.find((x) => !x.hidden)?.id;
   const state = { type: rule?.type ?? 'expense', categoryId: rule?.categoryId ?? null };
   const day0 = rule?.day ?? Number(today.slice(8));
   const weekday0 = rule?.weekday ?? weekdayOf(today);
@@ -81,6 +85,15 @@ async function renderForm(el, id) {
 
       <div class="cat-grid" data-cats role="radiogroup" aria-label="類別"></div>
       <p class="field-error" data-err="categoryId"></p>
+
+      <label class="field">
+        <span>帳戶</span>
+        <select name="account">${accounts
+          .filter((a) => !a.hidden || a.id === rule?.accountId)
+          .map((a) => `<option value="${esc(a.id)}" ${a.id === (rule?.accountId ?? defaultAccount) ? 'selected' : ''}>${esc(a.icon)} ${esc(a.name)}</option>`)
+          .join('')}</select>
+      </label>
+      <p class="field-error" data-err="accountId"></p>
 
       <label class="field">
         <span>名稱</span>
@@ -241,6 +254,7 @@ async function renderForm(el, id) {
       amount: f.amount.value,
       categoryId: state.categoryId,
       note: f.note.value,
+      accountId: f.account.value,
       freq,
       day: f.day.value,
       startMonth: f.startMonth.value,

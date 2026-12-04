@@ -70,10 +70,10 @@ test('buildCSV：BOM、舊到新、跳脫逗號引號與公式', () => {
     tx('2026-11-01', 'income', 'salary', 500, '=1+1'),
   ];
   const csv = buildCSV(rows, cats);
-  assert.ok(csv.startsWith('﻿日期,類型,類別,金額,備註\r\n'));
+  assert.ok(csv.startsWith('﻿日期,類型,類別,帳戶,金額,備註\r\n'));
   const lines = csv.slice(1).trim().split('\r\n');
-  assert.equal(lines[1], "2026-11-01,收入,薪資,500,'=1+1");
-  assert.equal(lines[2], '2026-11-02,支出,餐飲,100,"便當, ""大"""');
+  assert.equal(lines[1], "2026-11-01,收入,薪資,,500,'=1+1");
+  assert.equal(lines[2], '2026-11-02,支出,餐飲,,100,"便當, ""大"""');
 });
 
 test('frequentEntries：出現 2 次以上才算，次數多、最近的優先', async () => {

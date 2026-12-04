@@ -1,11 +1,15 @@
 // 類別管理：新增、改名、排序、隱藏、刪除。
 import * as db from '../storage/db.js';
+import { ensureAccounts } from './accounts.js';
 import { DEFAULT_CATEGORIES } from '../defaults.js';
 import { validateCategory, ValidationError } from '../domain/validate.js';
 
 export const SCHEMA_VERSION = 1;
 
-export const ensureDefaults = () => db.initOnce(DEFAULT_CATEGORIES, SCHEMA_VERSION);
+export const ensureDefaults = async () => {
+  await db.initOnce(DEFAULT_CATEGORIES, SCHEMA_VERSION);
+  await ensureAccounts();
+};
 
 const byOrder = (a, b) => a.order - b.order;
 

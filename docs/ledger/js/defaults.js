@@ -20,3 +20,12 @@ export const DEFAULT_CATEGORIES = [
   ...EXPENSE.map((c) => ({ ...c, type: 'expense' })),
   ...INCOME.map((c) => ({ ...c, type: 'income' })),
 ].map((c, i) => ({ ...c, order: i, hidden: false, builtin: true }));
+
+// 預設帳戶。舊紀錄沒有帳戶欄位，一律當成「現金」。
+// kind：cash 現金、bank 銀行、credit 信用卡（餘額通常是負的，代表欠款）
+export const DEFAULT_ACCOUNT_ID = 'cash';
+export const DEFAULT_ACCOUNTS = [
+  { id: 'cash', name: '現金', icon: '💵', kind: 'cash' },
+  { id: 'bank', name: '銀行', icon: '🏦', kind: 'bank' },
+  { id: 'credit', name: '信用卡', icon: '💳', kind: 'credit' },
+].map((a, i) => ({ ...a, opening: 0, order: i, hidden: false }));

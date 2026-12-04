@@ -36,19 +36,37 @@ export function charCount(s) {
   return [...s].length;
 }
 
-export function validateTransaction(input, categories) {
+/** 紀錄的類型：支出、收入、轉帳（帳戶之間移動，不算收入也不算支出） */
+export const TX_TYPES = ['expense', 'income', 'transfer'];
+
+/**
+ * accounts：目前的帳戶清單。傳 null 時不檢查帳戶（舊資料、單元測試）。
+ * 支出／收入：要有類別，帳戶可省略（舊紀錄沒有帳戶，視為現金）。
+ * 轉帳：不用類別，要有轉出 accountId 和轉入 toAccountId，而且不能是同一個帳戶。
+ */
+export function validateTransaction(input, categories, accounts = null) {
   const errors = {};
   const { type, categoryId, date } = input;
 
-  if (!TYPES.includes(type)) errors.type = '請選擇支出或收入';
+  if (!TX_TYPES.includes(type)) errors.type = '請選擇支出、收入或轉帳';
 
   const amount = parseAmount(input.amount);
   if (!Number.isInteger(amount) || amount <= 0) errors.amount = '請輸入大於 0 的整數金額';
   else if (amount > MAX_AMOUNT) errors.amount = '金額太大了';
 
-  const cat = categories.find((c) => c.id === categoryId);
-  if (!cat) errors.categoryId = '請選擇類別';
-  else if (cat.type !== type) errors.categoryId = '類別和收支類型不符';
+  const accountOk = (id) => !accounts || accounts.some((a) => a.id === id);
+  const accountId = input.accountId || null;
+
+  if (type === 'transfer') {
+    if (!accountId || !accountOk(accountId)) errors.accountId = '請選擇轉出的帳戶';
+    if (!input.toAccountId || !accountOk(input.toAccountId)) errors.toAccountId = '請選擇轉入的帳戶';
+    else if (input.toAccountId === accountId) errors.toAccountId = '轉出和轉入不能是同一個帳戶';
+  } else {
+    const cat = categories.find((c) => c.id === categoryId);
+    if (!cat) errors.categoryId = '請選擇類別';
+    else if (cat.type !== type) errors.categoryId = '類別和收支類型不符';
+    if (accountId && !accountOk(accountId)) errors.accountId = '請選擇帳戶';
+  }
 
   if (!isValidDate(date)) errors.date = '請選擇正確的日期';
 
@@ -56,7 +74,31 @@ export function validateTransaction(input, categories) {
   if (charCount(note) > MAX_NOTE) errors.note = `備註最多 ${MAX_NOTE} 個字`;
 
   const ok = Object.keys(errors).length === 0;
-  return { ok, errors, value: ok ? { type, amount, categoryId, date, note } : null };
+  if (!ok) return { ok, errors, value: null };
+  if (type === 'transfer') {
+    return { ok, errors, value: { type, amount, accountId, toAccountId: input.toAccountId, date, note } };
+  }
+  return { ok, errors, value: { type, amount, categoryId, date, note, ...(accountId ? { accountId } : {}) } };
+}
+
+export const ACCOUNT_KINDS = ['cash', 'bank', 'credit'];
+
+/** 帳戶：名稱、圖示、種類、期初餘額（可以是負的，例如信用卡已經有欠款） */
+export function validateAccount(input, accounts, selfId = null) {
+  const errors = {};
+  const name = String(input.name ?? '').trim();
+  const icon = String(input.icon ?? '').trim();
+  if (!name) errors.name = '請輸入名稱';
+  else if (charCount(name) > MAX_CATEGORY_NAME) errors.name = `名稱最多 ${MAX_CATEGORY_NAME} 個字`;
+  else if (accounts.some((a) => a.id !== selfId && a.name === name)) errors.name = '已經有同名的帳戶';
+  if (!icon) errors.icon = '請選一個圖示';
+  else if (charCount(icon) > 2) errors.icon = '圖示請用 1 個 emoji';
+  if (!ACCOUNT_KINDS.includes(input.kind)) errors.kind = '請選擇帳戶種類';
+  const raw = String(input.opening ?? '').replace(/[,\s]/g, '');
+  const opening = raw === '' ? 0 : /^-?\d+$/.test(raw) ? Number(raw) : NaN;
+  if (!Number.isInteger(opening) || Math.abs(opening) > MAX_AMOUNT) errors.opening = '期初餘額請輸入整數';
+  const ok = Object.keys(errors).length === 0;
+  return { ok, errors, value: ok ? { name, icon, kind: input.kind, opening } : null };
 }
 
 export function validateCategory(input, categories, selfId = null) {
@@ -79,8 +121,9 @@ export function validateCategory(input, categories, selfId = null) {
 }
 
 /** 固定收支規則：金額、類別、備註沿用紀錄的檢查，另外檢查日期與開始月份 */
-export function validateRecurring(input, categories) {
-  const base = validateTransaction({ ...input, date: '2000-01-01' }, categories);
+export function validateRecurring(input, categories, accounts = null) {
+  if (input.type === 'transfer') return { ok: false, errors: { type: '固定收支只能是支出或收入' }, value: null };
+  const base = validateTransaction({ ...input, date: '2000-01-01' }, categories, accounts);
   const errors = { ...base.errors };
   const weekly = input.freq === 'weekly';
   let schedule;
@@ -97,8 +140,12 @@ export function validateRecurring(input, categories) {
   }
   const ok = Object.keys(errors).length === 0;
   if (!ok) return { ok, errors, value: null };
-  const { type, amount, categoryId, note } = base.value;
-  return { ok, errors, value: { type, amount, categoryId, note, ...schedule, active: input.active !== false } };
+  const { type, amount, categoryId, note, accountId } = base.value;
+  return {
+    ok,
+    errors,
+    value: { type, amount, categoryId, note, ...(accountId ? { accountId } : {}), ...schedule, active: input.active !== false },
+  };
 }
 
 /** 預算金額：空白或 0 代表不設定 */
@@ -137,11 +184,25 @@ export function validateBackup(data) {
     });
   }
 
+  // v3 起有帳戶；舊備份沒有帳戶時不檢查（匯入後會補上預設帳戶，舊紀錄視為現金）
+  let accounts = null;
+  if (Array.isArray(data.accounts)) {
+    accounts = [];
+    for (const [i, a] of data.accounts.entries()) {
+      if (!a || typeof a.id !== 'string' || !a.id || accounts.some((x) => x.id === a.id)) {
+        return fail(`第 ${i + 1} 個帳戶的 id 有問題`);
+      }
+      const v = validateAccount(a, accounts);
+      if (!v.ok) return fail(`帳戶「${a.name ?? i + 1}」：${Object.values(v.errors)[0]}`);
+      accounts.push({ id: a.id, ...v.value, order: Number.isFinite(a.order) ? a.order : i, hidden: Boolean(a.hidden) });
+    }
+  }
+
   const transactions = [];
   const txIds = new Set();
   for (const [i, t] of data.transactions.entries()) {
     if (!t || typeof t.id !== 'string' || !t.id || txIds.has(t.id)) return fail(`第 ${i + 1} 筆紀錄的 id 有問題`);
-    const v = validateTransaction(t, categories);
+    const v = validateTransaction(t, categories, accounts);
     if (!v.ok) return fail(`第 ${i + 1} 筆紀錄（${t.date ?? '無日期'}）：${Object.values(v.errors)[0]}`);
     txIds.add(t.id);
     const createdAt = Number.isFinite(t.createdAt) ? t.createdAt : 0;
@@ -169,12 +230,12 @@ export function validateBackup(data) {
   const ruleIds = new Set();
   for (const [i, r] of (data.recurring ?? []).entries()) {
     if (!r || typeof r.id !== 'string' || !r.id || ruleIds.has(r.id)) return fail(`第 ${i + 1} 個固定收支的 id 有問題`);
-    const v = validateRecurring(r, categories);
+    const v = validateRecurring(r, categories, accounts);
     if (!v.ok) return fail(`固定收支「${r.note || i + 1}」：${Object.values(v.errors)[0]}`);
     ruleIds.add(r.id);
     const lastOk = v.value.freq === 'weekly' ? isValidDate(r.lastGenerated) : isMonth(r.lastGenerated);
     recurring.push({ id: r.id, ...v.value, lastGenerated: lastOk ? r.lastGenerated : null });
   }
 
-  return { ok: true, error: null, value: { categories, transactions, budgets, recurring } };
+  return { ok: true, error: null, value: { categories, transactions, budgets, recurring, accounts: accounts ?? [] } };
 }

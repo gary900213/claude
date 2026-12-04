@@ -2,7 +2,7 @@
 // 策略：有網路時一律先抓最新版（略過瀏覽器的 HTTP 快取，GitHub Pages 預設會快取 10 分鐘），
 // 抓到就更新快取；沒網路或 3 秒內沒回應才用快取。這樣一更新程式，下次打開就是新版。
 // 新增或改名檔案時，記得更新 ASSETS 並把 VERSION 加 1。
-const VERSION = 16;
+const VERSION = 17;
 const NETWORK_TIMEOUT = 3000;
 const CACHE = `ledger-v${VERSION}`;
 
@@ -21,6 +21,7 @@ const ASSETS = [
   './js/router.js',
   './js/defaults.js',
   './js/storage/db.js',
+  './js/domain/accounts.js',
   './js/domain/amount.js',
   './js/domain/budget.js',
   './js/domain/csv.js',
@@ -30,6 +31,7 @@ const ASSETS = [
   './js/domain/recurring.js',
   './js/domain/stats.js',
   './js/domain/validate.js',
+  './js/services/accounts.js',
   './js/services/backup.js',
   './js/services/budget.js',
   './js/services/categories.js',
@@ -38,6 +40,7 @@ const ASSETS = [
   './js/services/ledger.js',
   './js/services/preview.js',
   './js/services/recurring.js',
+  './js/views/accounts.js',
   './js/views/applepay.js',
   './js/views/budget.js',
   './js/views/charts.js',
