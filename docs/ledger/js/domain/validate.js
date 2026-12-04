@@ -97,8 +97,18 @@ export function validateAccount(input, accounts, selfId = null) {
   const raw = String(input.opening ?? '').replace(/[,\s]/g, '');
   const opening = raw === '' ? 0 : /^-?\d+$/.test(raw) ? Number(raw) : NaN;
   if (!Number.isInteger(opening) || Math.abs(opening) > MAX_AMOUNT) errors.opening = '期初餘額請輸入整數';
+  // 信用卡可以設每月繳款日（1～31，空白 = 不設定）
+  let dueDay = null;
+  if (input.kind === 'credit' && input.dueDay !== undefined && input.dueDay !== null && input.dueDay !== '') {
+    dueDay = Number(input.dueDay);
+    if (!Number.isInteger(dueDay) || dueDay < 1 || dueDay > 31) errors.dueDay = '請選擇每月幾號繳款';
+  }
   const ok = Object.keys(errors).length === 0;
-  return { ok, errors, value: ok ? { name, icon, kind: input.kind, opening } : null };
+  return {
+    ok,
+    errors,
+    value: ok ? { name, icon, kind: input.kind, opening, ...(dueDay ? { dueDay } : {}) } : null,
+  };
 }
 
 export function validateCategory(input, categories, selfId = null) {

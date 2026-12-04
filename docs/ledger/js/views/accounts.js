@@ -71,7 +71,7 @@ async function renderDetail(el, id) {
     <section class="card acc-hero">
       <span>${acc.kind === 'credit' && b < 0 ? '目前欠款' : '目前餘額'}</span>
       <b class="${b < 0 ? 'expense' : ''}">${acc.kind === 'credit' && b < 0 ? formatAmount(-b) : formatSigned(b)}</b>
-      <small>期初 ${formatSigned(acc.opening ?? 0)}・共 ${mine.length} 筆</small>
+      <small>期初 ${formatSigned(acc.opening ?? 0)}・共 ${mine.length} 筆${acc.dueDay ? `・每月 ${acc.dueDay} 日繳款` : ''}</small>
       <div class="btn-row">
         <button class="btn" type="button" data-act="edit">編輯</button>
         <button class="btn" type="button" data-act="hide">${acc.hidden ? '取消隱藏' : '隱藏'}</button>
@@ -118,6 +118,11 @@ function accountDialog(acc) {
           <select name="kind">${Object.entries(KIND_LABEL)
             .map(([k, v]) => `<option value="${k}" ${k === (acc?.kind ?? 'bank') ? 'selected' : ''}>${v}</option>`)
             .join('')}</select></label>
+        <label class="field" data-due ${(acc?.kind ?? 'bank') === 'credit' ? '' : 'hidden'}><span>每月繳款日（設定後，繳款日前 5 天首頁會提醒）</span>
+          <select name="dueDay"><option value="">不提醒</option>${Array.from({ length: 31 }, (_, i) => i + 1)
+            .map((d) => `<option value="${d}" ${d === acc?.dueDay ? 'selected' : ''}>${d} 日</option>`)
+            .join('')}</select></label>
+        <p class="field-error" data-err="dueDay"></p>
         <label class="field"><span>期初餘額（開始記帳時帳戶裡有多少；信用卡欠款填負數）</span>
           <input name="opening" inputmode="text" autocomplete="off" value="${acc?.opening ?? 0}"></label>
         <p class="field-error" data-err="opening"></p>
@@ -133,6 +138,9 @@ function accountDialog(acc) {
       const icon = e.target.closest('[data-icon]');
       if (icon) form.elements.icon.value = icon.dataset.icon;
     });
+    form.elements.kind.addEventListener('change', () => {
+      d.querySelector('[data-due]').hidden = form.elements.kind.value !== 'credit';
+    });
     form.addEventListener('submit', async (e) => {
       if (e.submitter?.value !== 'save') return;
       e.preventDefault();
@@ -141,6 +149,7 @@ function accountDialog(acc) {
         icon: form.elements.icon.value,
         kind: form.elements.kind.value,
         opening: form.elements.opening.value,
+        dueDay: form.elements.dueDay.value,
       };
       try {
         if (acc) await updateAccount(acc.id, input);
