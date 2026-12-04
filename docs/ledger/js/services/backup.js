@@ -1,11 +1,12 @@
 // 備份：匯出／匯入 JSON、匯出 CSV。
 import * as db from '../storage/db.js';
+import { ensureAccounts } from './accounts.js';
 import { validateBackup } from '../domain/validate.js';
 import { buildCSV } from '../domain/csv.js';
 import { todayStr } from '../domain/format.js';
 import { PREVIEW } from '../config.js';
 
-export const BACKUP_VERSION = 2; // v2 起包含預算與固定收支；匯入仍接受 v1
+export const BACKUP_VERSION = 3; // v2 起包含預算與固定收支、v3 起包含帳戶；匯入仍接受舊版
 
 async function loadAll() {
   const lists = await Promise.all(db.DATA_STORES.map((name) => db.getAll(name)));
@@ -38,8 +39,8 @@ export async function exportJSON() {
 }
 
 export async function exportCSV() {
-  const { categories, transactions } = await loadAll();
-  download(`記帳本-${todayStr()}.csv`, buildCSV(transactions, categories), 'text/csv;charset=utf-8');
+  const { categories, transactions, accounts } = await loadAll();
+  download(`記帳本-${todayStr()}.csv`, buildCSV(transactions, categories, accounts), 'text/csv;charset=utf-8');
   return transactions.length;
 }
 
@@ -54,6 +55,7 @@ export async function importJSON(text) {
   const v = validateBackup(data);
   if (!v.ok) throw new Error(v.error);
   await db.replaceAll(v.value);
+  await ensureAccounts(); // 舊備份沒有帳戶：補上預設帳戶，舊紀錄視為現金
   return {
     categories: v.value.categories.length,
     transactions: v.value.transactions.length,

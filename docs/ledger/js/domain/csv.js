@@ -8,14 +8,19 @@ function cell(v) {
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
-export function buildCSV(transactions, categories) {
+const TYPE_LABEL = { expense: '支出', income: '收入', transfer: '轉帳' };
+
+export function buildCSV(transactions, categories, accounts = []) {
   const catMap = new Map(categories.map((c) => [c.id, c]));
-  const rows = [['日期', '類型', '類別', '金額', '備註']];
+  const accName = (id) => accounts.find((a) => a.id === id)?.name ?? (accounts.length ? '（未知帳戶）' : '');
+  const rows = [['日期', '類型', '類別', '帳戶', '金額', '備註']];
   for (const t of sortTransactions(transactions).reverse()) {
+    const transfer = t.type === 'transfer';
     rows.push([
       t.date,
-      t.type === 'expense' ? '支出' : '收入',
-      catMap.get(t.categoryId)?.name ?? '（未知類別）',
+      TYPE_LABEL[t.type] ?? t.type,
+      transfer ? '' : catMap.get(t.categoryId)?.name ?? '（未知類別）',
+      transfer ? `${accName(t.accountId)} → ${accName(t.toAccountId)}` : accName(t.accountId || 'cash'),
       t.amount,
       t.note,
     ]);

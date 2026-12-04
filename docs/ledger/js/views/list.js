@@ -1,10 +1,11 @@
 // 明細：依月份瀏覽，可篩類別、搜尋備註；也可以搜尋全部月份。
 import { getAllTransactions, listByMonth } from '../services/ledger.js';
+import { listAccounts } from '../services/accounts.js';
 import { listCategories } from '../services/categories.js';
 import { addMonths, isMonthStr, monthOf, todayStr } from '../domain/format.js';
 import { filterTransactions, groupByDate, summarize } from '../domain/stats.js';
 import { replaceRoute } from '../router.js';
-import { catMap, emptyState, esc, groupedList, monthSwitcher, summaryCards } from './components.js';
+import { accountMap, catMap, emptyState, esc, groupedList, monthSwitcher, summaryCards } from './components.js';
 
 // 篩選條件在切換頁面時保留
 const filters = { categoryId: '', keyword: '', allMonths: false };
@@ -16,9 +17,17 @@ export function setListFilter(patch) {
 
 export async function render(el, ctx) {
   const month = isMonthStr(ctx.param) ? ctx.param : monthOf(todayStr());
-  const [txs, cats] = await Promise.all([listByMonth(month), listCategories({ includeHidden: true })]);
+  const [txs, cats, accounts] = await Promise.all([
+    listByMonth(month),
+    listCategories({ includeHidden: true }),
+    listAccounts({ includeHidden: true }),
+  ]);
   const map = catMap(cats);
+  const accs = accountMap(accounts);
   if (filters.categoryId && !map.has(filters.categoryId)) filters.categoryId = '';
+  filters.accountId ??= '';
+  if (filters.accountId && !accs.has(filters.accountId)) filters.accountId = '';
+  const acc = accs.get(filters.accountId);
 
   const options = (type, label) => `
     <optgroup label="${label}">
@@ -39,6 +48,7 @@ export async function render(el, ctx) {
       <label class="switch-row all-months"><input type="checkbox" data-f="all" ${filters.allMonths ? 'checked' : ''}>
         <span>搜尋全部月份</span></label>
     </div>
+    ${acc ? `<div class="filter-chip">只看 ${esc(acc.icon)} ${esc(acc.name)} <button type="button" class="icon-btn" data-act="clear-acc" aria-label="取消帳戶篩選">×</button></div>` : ''}
     <div data-summary></div>
     <div data-list></div>`;
 
@@ -49,7 +59,7 @@ export async function render(el, ctx) {
   let token = 0;
   const update = async () => {
     const mine = ++token;
-    const searching = filters.allMonths && (filters.keyword.trim() || filters.categoryId);
+    const searching = filters.allMonths && (filters.keyword.trim() || filters.categoryId || filters.accountId);
     el.classList.toggle('all-months-on', Boolean(searching));
     if (searching && !all) all = await getAllTransactions();
     if (mine !== token) return; // 打字很快時只顯示最後一次的結果
@@ -58,7 +68,7 @@ export async function render(el, ctx) {
     summaryEl.innerHTML =
       (searching ? `<p class="hint">全部月份共找到 <b>${shown.length}</b> 筆</p>` : '') + summaryCards(summarize(shown));
     listEl.innerHTML = shown.length
-      ? `<div class="card">${groupedList(groupByDate(shown), map, { showTotals: true, showYear: Boolean(searching) })}</div>`
+      ? `<div class="card">${groupedList(groupByDate(shown), map, { showTotals: true, showYear: Boolean(searching), accounts: accs })}</div>`
       : emptyState(
           searching
             ? '全部月份都沒有符合條件的紀錄'
@@ -78,6 +88,11 @@ export async function render(el, ctx) {
   });
   el.querySelector('[data-f="all"]').addEventListener('change', (e) => {
     filters.allMonths = e.target.checked;
+    update();
+  });
+  el.querySelector('[data-act="clear-acc"]')?.addEventListener('click', () => {
+    filters.accountId = '';
+    el.querySelector('.filter-chip').remove();
     update();
   });
   el.addEventListener('click', (e) => {

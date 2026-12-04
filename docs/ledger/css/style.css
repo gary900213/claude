@@ -164,9 +164,10 @@ h1, h2, h3 { margin: 0; }
 .edit-form { display: flex; flex-direction: column; gap: 6px; }
 .edit-form[data-type="expense"] { --accent: var(--expense); }
 .edit-form[data-type="income"] { --accent: var(--income); }
+.edit-form[data-type="transfer"] { --accent: var(--primary); }
 
 .segmented {
-  display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
+  display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px;
   padding: 4px; border-radius: 12px; background: var(--line);
 }
 .segmented button {
@@ -799,3 +800,28 @@ body:has(.page-budget, .page-recurring, .page-applepay, .page-tutorial) .fab { d
 .iv-controls input { flex: 1; min-width: 0; accent-color: var(--primary); }
 .iv-time { font-variant-numeric: tabular-nums; color: var(--muted); font-size: .85rem; }
 body:has(.page-intro) .fab { display: none; }
+
+/* ==========================================================================
+   帳戶
+   ========================================================================== */
+.acc-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.acc-pick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 4px 4px 4px 12px; border-radius: 12px; background: var(--card); box-shadow: var(--shadow); }
+.acc-pick > span { flex: none; font-size: .82rem; color: var(--muted); }
+.acc-pick select { flex: 1; min-width: 0; min-height: 36px; border: 0; background: transparent; font-weight: 600; }
+.acc-arrow { color: var(--muted); font-weight: 700; }
+.tx-amt.transfer { color: var(--muted); }
+.acc-list { list-style: none; margin: 0; padding: 0; }
+.acc-list a { display: flex; justify-content: space-between; gap: 8px; padding: 8px 0; color: var(--text); }
+.acc-list li + li a { border-top: 1px solid var(--line); }
+.acc-list b, .acc-net b, .acc-link b { font-variant-numeric: tabular-nums; }
+.acc-net { display: flex; justify-content: space-between; margin: 8px 0 0; padding-top: 8px; border-top: 1px solid var(--line); font-size: .9rem; color: var(--muted); }
+.acc-net b { color: var(--text); }
+.acc-link { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; color: var(--text); }
+.acc-link .cat-row-name { flex: 1; }
+.acc-hero { display: flex; flex-direction: column; gap: 4px; }
+.acc-hero > span { font-size: .85rem; color: var(--muted); }
+.acc-hero > b { font-size: 1.8rem; font-variant-numeric: tabular-nums; }
+.acc-hero > small { color: var(--muted); }
+body:has(.page-accounts) .fab { display: none; }
+.filter-chip { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 12px; border-radius: 999px; background: var(--primary-soft); color: var(--primary); font-weight: 600; font-size: .9rem; }
+.filter-chip .icon-btn { min-width: 30px; height: 30px; font-size: 1.1rem; color: var(--primary); }

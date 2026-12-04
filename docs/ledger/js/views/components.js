@@ -27,21 +27,42 @@ export function monthSwitcher(month) {
     </div>`;
 }
 
-export function txItem(tx, cat) {
+/**
+ * 一筆紀錄。accounts（帳戶 Map）有給、而且帳戶超過一個時，在備註前面標出帳戶圖示。
+ * 轉帳顯示「從 → 到」，金額不帶正負號。
+ */
+export function txItem(tx, cat, accounts = null) {
+  const acc = (id) => accounts?.get(id || 'cash');
+  const href = `#edit-${encodeURIComponent(tx.id)}`;
+  if (tx.type === 'transfer') {
+    const from = acc(tx.accountId);
+    const to = acc(tx.toAccountId);
+    return `
+    <li><a class="tx" href="${href}">
+      <span class="tx-icon" aria-hidden="true">🔁</span>
+      <span class="tx-main">
+        <span class="tx-cat">轉帳</span>
+        <span class="tx-note">${esc(from ? `${from.icon} ${from.name}` : '？')} → ${esc(to ? `${to.icon} ${to.name}` : '？')}${tx.note ? `・${esc(tx.note)}` : ''}</span>
+      </span>
+      <span class="tx-amt transfer">${formatAmount(tx.amount)}</span>
+    </a></li>`;
+  }
   const sign = tx.type === 'expense' ? '-' : '+';
+  const tag = accounts && accounts.size > 1 && acc(tx.accountId) ? `${esc(acc(tx.accountId).icon)} ` : '';
+  const note = tag || tx.note ? `<span class="tx-note">${tag}${esc(tx.note ?? '')}</span>` : '';
   return `
-    <li><a class="tx" href="#edit-${encodeURIComponent(tx.id)}">
+    <li><a class="tx" href="${href}">
       <span class="tx-icon" aria-hidden="true">${esc(cat?.icon ?? '❔')}</span>
       <span class="tx-main">
         <span class="tx-cat">${esc(cat?.name ?? '未知類別')}${tx.recurringId ? '<span class="badge">固定</span>' : ''}${tx.source === 'applepay' ? '<span class="badge pay">Apple Pay</span>' : ''}</span>
-        ${tx.note ? `<span class="tx-note">${esc(tx.note)}</span>` : ''}
+        ${note}
       </span>
       <span class="tx-amt ${tx.type}">${sign}${formatAmount(tx.amount)}</span>
     </a></li>`;
 }
 
 /** 依日期分組的紀錄列表；showTotals 時每天顯示小計 */
-export function groupedList(groups, cats, { showTotals = false, showYear = false } = {}) {
+export function groupedList(groups, cats, { showTotals = false, showYear = false, accounts = null } = {}) {
   return groups
     .map(
       (g) => `
@@ -50,7 +71,7 @@ export function groupedList(groups, cats, { showTotals = false, showYear = false
           <span>${showYear ? `${g.date.slice(0, 4)}/` : ''}${formatDay(g.date)}</span>
           ${showTotals ? `<span class="day-total">${g.income ? `<span class="income">+${formatAmount(g.income)}</span>` : ''}${g.expense ? `<span class="expense">-${formatAmount(g.expense)}</span>` : ''}</span>` : ''}
         </h3>
-        <ul class="tx-list">${g.items.map((t) => txItem(t, cats.get(t.categoryId))).join('')}</ul>
+        <ul class="tx-list">${g.items.map((t) => txItem(t, cats.get(t.categoryId), accounts)).join('')}</ul>
       </section>`,
     )
     .join('');
@@ -242,3 +263,5 @@ export function confirmDialog(message, { ok = '確定', danger = false } = {}) {
     d.querySelector('[value="cancel"]').focus();
   });
 }
+
+export const accountMap = (accounts) => new Map(accounts.map((a) => [a.id, a]));
