@@ -132,3 +132,26 @@ export function frequentEntries(txs, type, limit = 4) {
     .slice(0, limit)
     .map((g) => ({ categoryId: g.categoryId, note: g.note, amount: g.amount, count: g.count }));
 }
+
+/**
+ * 年度報表：某一年的收支合計、12 個月趨勢、類別佔比、平均每月支出、最大的幾筆支出。
+ * today 用來算「今年到目前為止」過了幾個月（平均每月支出用）。
+ */
+export function yearReport(txs, categories, year, today, topN = 5) {
+  const inYear = txs.filter((t) => t.date.startsWith(`${year}-`));
+  const total = summarize(inYear);
+  const months = monthlyTrend(inYear, `${year}-12`, 12);
+  const curYear = Number(today.slice(0, 4));
+  const monthsSoFar = year < curYear ? 12 : year > curYear ? 0 : Number(today.slice(5, 7));
+  const top = inYear
+    .filter((t) => t.type === 'expense')
+    .sort((a, b) => b.amount - a.amount || (a.date < b.date ? 1 : -1))
+    .slice(0, topN);
+  return {
+    ...total,
+    months,
+    categories: groupByCategory(inYear, categories, 'expense'),
+    avgExpense: monthsSoFar ? Math.round(total.expense / monthsSoFar) : 0,
+    top,
+  };
+}

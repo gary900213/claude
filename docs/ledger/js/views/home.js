@@ -10,7 +10,8 @@ import { formatAmount, formatMonth, monthOf, todayStr } from '../domain/format.j
 import { groupByDate, spentOn, summarize } from '../domain/stats.js';
 import { accountMap, budgetCard, catMap, emptyState, esc, groupedList, summaryCards, toast } from './components.js';
 import { currentBalances } from '../services/accounts.js';
-import { netWorth } from '../domain/accounts.js';
+import { creditReminders, netWorth } from '../domain/accounts.js';
+import { setPrefill } from './edit.js';
 import { formatSigned } from '../domain/format.js';
 
 export async function render(el) {
@@ -25,6 +26,7 @@ export async function render(el) {
     currentBalances(),
   ]);
   const backup = await backupDue(count);
+  const reminders = creditReminders(accounts, balances, today);
 
   el.innerHTML = `
     <header class="page-head home-head">
@@ -56,6 +58,7 @@ export async function render(el) {
           ? '<a class="card link-card" href="#budget"><span>🎯 設定每月預算，隨時知道還能花多少</span><span aria-hidden="true">›</span></a>'
           : ''
     }
+    ${count ? reminderCards(reminders) : ''}
     ${count ? accountsCard(accounts, balances) : ''}
     <section class="card">
       <div class="section-head">
@@ -66,6 +69,15 @@ export async function render(el) {
     </section>`;
 
   bindInstall(el);
+  // 繳卡費：開好一筆「銀行 → 信用卡」的轉帳，金額是目前欠款
+  el.querySelectorAll('[data-pay]').forEach((btn) =>
+    btn.addEventListener('click', () => {
+      const r = reminders[Number(btn.dataset.pay)];
+      const from = accounts.find((a) => !a.hidden && a.kind === 'bank') ?? accounts.find((a) => !a.hidden && a.kind !== 'credit');
+      setPrefill({ type: 'transfer', amount: r.amount, accountId: from?.id, toAccountId: r.account.id, note: '繳卡費' });
+      location.hash = '#add';
+    }),
+  );
   el.querySelector('[data-backup]')?.addEventListener('click', async (e) => {
     const act = e.target.closest('[data-backup-act]')?.dataset.backupAct;
     if (!act) return;
@@ -115,4 +127,18 @@ function accountsCard(accounts, balances) {
       </ul>
       <p class="acc-net"><span>淨資產</span><b>${formatSigned(netWorth(balances))}</b></p>
     </section>`;
+}
+
+/** 信用卡繳費提醒（繳款日前 5 天內、有欠款） */
+function reminderCards(reminders) {
+  return reminders
+    .map(
+      (r, i) => `
+    <section class="card notice-card reminder">
+      <p>${esc(r.account.icon)} <b>${esc(r.account.name)}</b> ${r.dueDate.slice(5).replace('-', '/')} 要繳 <b class="expense">${formatAmount(r.amount)}</b>
+        <small>（${r.daysLeft === 0 ? '今天' : `還有 ${r.daysLeft} 天`}）</small></p>
+      <div class="btn-row"><button class="btn primary" type="button" data-pay="${i}">記一筆繳費</button></div>
+    </section>`,
+    )
+    .join('');
 }
