@@ -10,12 +10,13 @@ import * as budget from './views/budget.js';
 import * as recurring from './views/recurring.js';
 import * as applepay from './views/applepay.js';
 import * as tutorial from './views/tutorial.js';
+import * as intro from './views/intro.js';
 import { esc } from './views/components.js';
 
-const views = { home, list, stats, prefs: settings, add: edit, edit, budget, recurring, applepay, tutorial };
+const views = { home, list, stats, prefs: settings, add: edit, edit, budget, recurring, applepay, tutorial, intro };
 
 // 子頁面在底部選單要亮哪一個分頁
-const TAB_OF = { budget: 'prefs', recurring: 'prefs', applepay: 'prefs', tutorial: 'prefs' };
+const TAB_OF = { budget: 'prefs', recurring: 'prefs', applepay: 'prefs', tutorial: 'prefs', intro: 'prefs' };
 
 let navigated = false;
 let renderToken = 0;

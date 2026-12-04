@@ -282,6 +282,7 @@ function mountDemo(card, demo, reduced) {
 export async function render(el) {
   el.innerHTML = `
     ${subHeader('使用教學')}
+    <a class="card link-card" href="#intro"><span>▶️ 先看 30 秒認識記帳本</span><span aria-hidden="true">›</span></a>
     <p class="hint">看看常用的操作怎麼做。示範會自動播放，可以暫停。</p>
     <div class="demos">
       ${DEMOS.map(
