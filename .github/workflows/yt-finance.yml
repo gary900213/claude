@@ -57,6 +57,16 @@ jobs:
       - name: Install dependencies
         run: pip install -r yt_finance/requirements.txt
 
+      # 動態圖卡用 Chromium 逐格錄製；裝失敗也沒關係，程式會自動改用靜態圖卡
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Playwright (motion graphics)
+        continue-on-error: true
+        run: |
+          npm install --no-save playwright@1.63.0
+          npx playwright install --with-deps chromium
+
       - name: Make video
         id: make
         run: |

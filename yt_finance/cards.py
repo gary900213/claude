@@ -77,7 +77,14 @@ def line_chart(s: Series, size: tuple[int, int], days: int = 66, title: str | No
     buf = io.BytesIO()
     fig.savefig(buf, format="png", transparent=True)
     plt.close(fig)
-    return Image.open(buf).convert("RGBA")
+    img = Image.open(buf).convert("RGBA")
+    idx = list(range(len(x)))
+    img.anim = {"type": "line", "w": w, "h": h, "title": title or f"{s.name}　近三個月", "yfmt": "num", "zero": False, "draw": 2.6,
+                "xticks": [[i, s.dates[x[i]].strftime("%m/%d")] for i in idx[:: max(1, len(idx) // 5)]],
+                "series": [{"name": "收盤", "color": "#1f3a68", "values": closes[-days:], "fill": True},
+                           {"name": "20 日均線", "color": "#f2994a", "values": ma(20)[-days:], "dash": True},
+                           {"name": "60 日均線", "color": "#9b51e0", "values": ma(60)[-days:], "dash": True}]}
+    return img
 
 
 def _canvas(size) -> tuple[Image.Image, ImageDraw.ImageDraw]:
@@ -108,6 +115,9 @@ def table_card(title: str, rows: list[tuple[str, str, float | None, str]], size:
         if note:
             nf = font(int(rh * 0.42))
             d.text((w * 0.82, cy + 4), note, font=nf, fill=MUTED)
+    img.anim = {"type": "grid", "w": w, "h": h, "title": title, "header": None,
+                "rows": [[{"t": n}, {"t": v}] + ([{"t": pct(c), "c": hexc(color_of(c))}] if c is not None else [{"t": ""}]) + [{"t": nt, "c": "#7a7d8a"}]
+                         for n, v, c, nt in rows]}
     return img
 
 
@@ -128,6 +138,8 @@ def big_card(title: str, big: str, sub: str, color=INK, size=(1300, 640), extra:
         for part in wrap(ln, sf, int(w * 0.9)):
             d.text(((w - sf.getlength(part)) / 2, y), part, font=sf, fill=MUTED)
             y += sf.size * 1.4
+    img.anim = {"type": "big", "w": w, "h": h, "title": title, "big": big, "color": hexc(color) if isinstance(color, tuple) else color,
+                "lines": [sub] + (extra or [])}
     return img
 
 
@@ -155,6 +167,7 @@ def point_card(title: str, points: list[str], size=(1300, 640), emoji: str = "")
             d.text((w * 0.08 + pf.size * 0.7, y), part, font=pf, fill=INK)
             y += pf.size * 1.45
         y += pf.size * 0.6
+    img.anim = {"type": "points", "w": w, "h": h, "title": title, "points": points, "tall": tall}
     return img
 
 
@@ -182,7 +195,11 @@ def history_chart(points: list[tuple[str, float]], title: str, size: tuple[int, 
     buf = io.BytesIO()
     fig.savefig(buf, format="png", transparent=True)
     plt.close(fig)
-    return Image.open(buf).convert("RGBA")
+    img = Image.open(buf).convert("RGBA")
+    img.anim = {"type": "bars", "w": w, "h": h, "title": title, "values": vals, "labels": labels,
+                "colors": ["#d63031" if v > (target or 0) else "#1f3a68" for v in vals],
+                "ref": target, "refLabel": f"目標 {target}{unit}" if target is not None else "", "lastLabel": f"{vals[-1]:.1f}{unit}"}
+    return img
 
 
 def _fig(size):
@@ -223,7 +240,10 @@ def bar_series(bars: list[tuple[str, float]], title: str, size, unit: str = "") 
     ax.tick_params(axis="y", labelsize=17, colors="#555")
     ax.grid(axis="y", alpha=0.25)
     ax.set_title(title, fontsize=30, loc="left", weight="bold", color="#28283a", pad=16)
-    return _png(fig)
+    img = _png(fig)
+    img.anim = {"type": "bars", "w": size[0], "h": size[1], "title": title, "values": vals, "labels": [b[0] for b in bars],
+                "colors": colors, "ref": avg, "refLabel": f"平均 {avg:,.0f}{unit}", "lastLabel": f"{vals[-1]:,.0f}{unit}"}
+    return img
 
 
 def hbar(items: list[tuple[str, float]], title: str, size) -> Image.Image:
@@ -242,7 +262,9 @@ def hbar(items: list[tuple[str, float]], title: str, size) -> Image.Image:
     ax.tick_params(axis="x", labelsize=16, colors="#777")
     ax.grid(axis="x", alpha=0.2)
     ax.set_title(title, fontsize=30, loc="left", weight="bold", color="#28283a", pad=16)
-    return _png(fig)
+    img = _png(fig)
+    img.anim = {"type": "hbar", "w": size[0], "h": size[1], "title": title, "items": [[n, v] for n, v in reversed(items)]}
+    return img
 
 
 def grid_card(title: str, header: list[str], rows: list[list], size, note: str = "") -> Image.Image:
@@ -282,4 +304,6 @@ def grid_card(title: str, header: list[str], rows: list[list], size, note: str =
     if note:
         nf = font(max(16, int(rh * 0.3)))
         d.text((20, h - nf.size - 8), note, font=nf, fill=MUTED)
+    cell = lambda c: {"t": c[0], "c": hexc(c[1])} if isinstance(c, tuple) else {"t": str(c)}
+    img.anim = {"type": "grid", "w": w, "h": h, "title": title, "header": header, "rows": [[cell(c) for c in r] for r in rows], "note": note}
     return img

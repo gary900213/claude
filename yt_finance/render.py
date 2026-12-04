@@ -20,6 +20,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from yt_calm.make_video import ambient_music, find_font, make_background
+from yt_finance import motion
 from yt_finance.speech import speak
 
 ROOT = Path(__file__).resolve().parent
@@ -321,9 +322,33 @@ def render(segments: list[dict], label: str, out_dir: Path, tall: bool = False, 
         concat.append(f"file '{work / f'f{len(segments) - 1:03d}.png'}'\nduration 1")
         (work / "list.txt").write_text("\n".join(concat))
 
-        # 3. 說話的角色：上下彈動＋嘴巴開合
+        # 3. 動態圖卡：在圖卡區播放動畫，播完停在最後一格，直到換下一張圖卡
         inputs = ["-f", "concat", "-safe", "0", "-i", str(work / "list.txt")]
         chains, last, k = [f"[0:v]fps={FPS},trim=duration={total:.2f}[b0]"], "[b0]", 1
+        use_motion = os.environ.get("YTF_MOTION", "1") != "0" and motion.available()
+        vis_starts = [0.0 if i == 0 else times[i][0] for i, sg in enumerate(segments) if sg.get("visual") is not None]
+        px0, py0 = L.panel[0] + 20, L.panel[1] + 20
+        for i, seg in enumerate(segments):
+            spec = seg.get("anim")
+            if not (use_motion and spec):
+                continue
+            start = 0.0 if i == 0 else times[i][0]
+            end = next((v for v in vis_starts if v > start + 0.01), total)
+            clip = work / f"m{i:03d}.mp4"
+            try:
+                secs = motion.record(spec, clip)
+            except Exception as e:  # 動畫失敗就用靜態圖卡，不影響整支影片
+                print(f"⚠️ 動態圖卡失敗，改用靜態圖：{e}")
+                continue
+            hold = max(0.0, end - start - secs) + 0.1
+            inputs += ["-i", str(clip)]
+            chains.append(f"[{k}:v]tpad=stop_mode=clone:stop_duration={hold:.2f},setpts=PTS-STARTPTS+{start:.2f}/TB[mv{k}]")
+            chains.append(f"{last}[mv{k}]overlay=x={px0}:y={py0}:enable='between(t,{start:.2f},{end:.2f})':eof_action=pass[mo{k}]")
+            last, k = f"[mo{k}]", k + 1
+        if k > 1:
+            print(f"　動態圖卡 {k - 1} 段")
+
+        # 4. 說話的角色：上下彈動＋嘴巴開合
         for i, who in enumerate(ORDER):
             spans = [(0.0 if j == 0 else times[j][0], times[j][1]) for j, s in enumerate(segments) if s["who"] == who]
             if not spans:

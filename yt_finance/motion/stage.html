@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>motion stage</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #faf8f3; }
+  #stage { position: relative; overflow: hidden; background: #faf8f3;
+           font-family: "Noto Sans CJK TC", "Noto Sans TC", "WenQuanYi Zen Hei", sans-serif; color: #28283a; }
+  svg text { font-family: inherit; }
+</style>
+</head>
+<body>
+<div id="stage"><svg id="svg" xmlns="http://www.w3.org/2000/svg"></svg></div>
+<script>
+// ---------------------------------------------------------------- 共用工具
+// 動畫完全由 renderAt(t) 決定，錄影程式一格一格呼叫，所以結果穩定、可重現。
+const C = { ink: "#28283a", muted: "#7a7d8a", navy: "#1f3a68", orange: "#f2994a", red: "#d63031", green: "#18a058",
+            grey: "#9aa4b5", band: "#ece9e2", panel: "#faf8f3", purple: "#9b51e0" };
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const ease = x => { x = clamp(x); return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; };   // easeInOutCubic
+const easeOut = x => 1 - Math.pow(1 - clamp(x), 3);
+const back = x => { x = clamp(x); const c = 1.7; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };  // 回彈
+const prog = (t, start, dur) => clamp((t - start) / dur);
+let W = 1324, H = 640, SPEC = null;
+
+function el(tag, attrs, text) {
+  const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+function fmtWan(v) {
+  const w = Math.round(v / 1e4);
+  if (Math.abs(w) >= 10000) { const y = Math.floor(w / 10000), r = w % 10000; return `${y} 億` + (r ? ` ${r.toLocaleString()} 萬` : ""); }
+  return `${w.toLocaleString()} 萬`;
+}
+const FMT = { wan: fmtWan, x: v => `${v.toFixed(1)} 倍`, pct: v => `${v.toFixed(0)}%`, num: v => Math.round(v).toLocaleString() };
+
+// 把字串裡第一個數字做「跳數字」：p=0→0，p=1→原數字，保留千分位與小數位數
+function countUp(str, p) {
+  const m = String(str).match(/[+-]?\d[\d,]*(\.\d+)?/);
+  if (!m || p >= 1) return String(str);
+  const raw = m[0], dec = m[1] ? m[1].length - 1 : 0;
+  const val = parseFloat(raw.replace(/,/g, "")) * easeOut(p);
+  let s = Math.abs(val).toFixed(dec);
+  if (raw.includes(",")) s = Number(s).toLocaleString(undefined, { minimumFractionDigits: dec, maximumFractionDigits: dec });
+  const sign = raw.startsWith("-") && val !== 0 ? "-" : raw.startsWith("+") ? "+" : "";
+  return String(str).replace(raw, sign + s);
+}
+function measure(svg, str, fs, weight = 400) {
+  const t = el("text", { "font-size": fs, "font-weight": weight, x: -9999, y: -9999 }, str);
+  svg.appendChild(t); const w = t.getComputedTextLength(); svg.removeChild(t); return w;
+}
+function niceTicks(lo, hi, n = 5) {
+  const span = hi - lo || 1, step0 = span / n, mag = Math.pow(10, Math.floor(Math.log10(step0)));
+  const step = [1, 2, 2.5, 5, 10].map(s => s * mag).find(s => s >= step0);
+  const out = []; for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(v);
+  return out;
+}
+function title(svg, text, t) {
+  const p = easeOut(prog(t, 0, 0.5));
+  svg.appendChild(el("text", { x: 24, y: 52 - 14 * (1 - p), "font-size": 38, "font-weight": 700, fill: C.ink, opacity: p }, text));
+}
+function note(svg, text, t, start) {
+  if (!text) return;
+  svg.appendChild(el("text", { x: 24, y: H - 14, "font-size": 18, fill: C.muted, opacity: easeOut(prog(t, start, 0.6)) }, text));
+}
+
+// ---------------------------------------------------------------- 範本：折線圖（線條一路畫出去，尾端數字跟著跳）
+function drawLine(svg, s, t) {
+  title(svg, s.title, t);
+  const L = 120, R = W - 150, T = 120, B = H - 90;
+  const n = Math.max(...s.series.map(x => x.values.length));
+  const all = s.series.flatMap(x => x.values);
+  let lo = Math.min(...all), hi = Math.max(...all);
+  if (s.zero !== false) lo = Math.min(lo, 0);
+  const pad = (hi - lo) * 0.08; hi += pad;
+  const X = i => L + (R - L) * i / (n - 1), Y = v => B - (B - T) * (v - lo) / (hi - lo);
+  const fmt = FMT[s.yfmt || "wan"];
+  const ap = easeOut(prog(t, 0.3, 0.6));
+  for (const v of niceTicks(lo, hi)) {
+    svg.appendChild(el("line", { x1: L, x2: R, y1: Y(v), y2: Y(v), stroke: "#e3dfd6", "stroke-width": 1.5, opacity: ap }));
+    svg.appendChild(el("text", { x: L - 14, y: Y(v) + 7, "text-anchor": "end", "font-size": 20, fill: C.muted, opacity: ap }, fmt(v)));
+  }
+  (s.xticks || []).forEach(([i, lab]) =>
+    svg.appendChild(el("text", { x: X(i), y: B + 34, "text-anchor": "middle", "font-size": 20, fill: C.muted, opacity: ap }, lab)));
+  if (s.xlabel) svg.appendChild(el("text", { x: R, y: B + 64, "text-anchor": "end", "font-size": 18, fill: C.muted, opacity: ap }, s.xlabel));
+  const DRAW0 = 0.8, DRAW = s.draw || 3.0;
+  const p = ease(prog(t, DRAW0, DRAW));
+  const upto = p * (n - 1);
+  // 圖例
+  s.series.forEach((x, k) => {
+    const lp = easeOut(prog(t, 0.5 + k * 0.15, 0.5));
+    svg.appendChild(el("rect", { x: L + 10, y: T - 34 + k * 0 + 0, width: 0, height: 0 }));
+    const lx = L + 14 + k * ((R - L) / s.series.length);
+    svg.appendChild(el("line", { x1: lx, x2: lx + 34, y1: T - 30, y2: T - 30, stroke: x.color, "stroke-width": x.dash ? 4 : 6,
+                                 "stroke-dasharray": x.dash ? "10 8" : "none", opacity: lp }));
+    svg.appendChild(el("text", { x: lx + 44, y: T - 23, "font-size": 21, fill: C.ink, opacity: lp }, x.name));
+  });
+  s.series.forEach(x => {
+    const pts = [];
+    for (let i = 0; i <= Math.floor(upto) && i < x.values.length; i++) pts.push([X(i), Y(x.values[i])]);
+    const fi = Math.floor(upto), fr = upto - fi;
+    let tipV = x.values[Math.min(fi, x.values.length - 1)];
+    if (fi + 1 < x.values.length && fr > 0) {
+      tipV = x.values[fi] + (x.values[fi + 1] - x.values[fi]) * fr;
+      pts.push([X(upto), Y(tipV)]);
+    }
+    if (pts.length < 2) return;
+    if (x.fill) {
+      const area = `M${pts[0][0]},${Y(Math.max(lo, 0))} ` + pts.map(q => `L${q[0]},${q[1]}`).join(" ") + ` L${pts[pts.length - 1][0]},${Y(Math.max(lo, 0))} Z`;
+      svg.appendChild(el("path", { d: area, fill: x.color, opacity: 0.08 }));
+    }
+    svg.appendChild(el("polyline", { points: pts.map(q => q.join(",")).join(" "), fill: "none", stroke: x.color,
+                                     "stroke-width": x.dash ? 4 : 6, "stroke-linejoin": "round", "stroke-linecap": "round",
+                                     "stroke-dasharray": x.dash ? "10 8" : "none" }));
+    const [tx, ty] = pts[pts.length - 1];
+    svg.appendChild(el("circle", { cx: tx, cy: ty, r: 8, fill: x.color }));
+    if (!x.dash || x.label) {
+      svg.appendChild(el("text", { x: tx + 14, y: ty + 9, "font-size": 26, "font-weight": 700, fill: x.color }, fmt(tipV)));
+    }
+  });
+  note(svg, s.note, t, DRAW0 + DRAW);
+}
+
+// ---------------------------------------------------------------- 範本：表格（一列一列滑進來，數字跳上去）
+function drawGrid(svg, s, t) {
+  title(svg, s.title, t);
+  const top = s.header ? 92 : 80, n = s.rows.length + (s.header ? 1 : 0);
+  const rh = Math.min((H - top - 50) / n, 96);
+  // 欄寬：依文字長度分配
+  const len = c => (typeof c === "object" ? c.t : String(c)).length;
+  const hdr = s.header || s.rows[0].map(() => "");
+  const widths = hdr.map((h, i) => Math.max(len(h), ...s.rows.map(r => len(r[i]))) + 3);
+  const total = widths.reduce((a, b) => a + b, 0);
+  const xs = []; let acc = 24;
+  widths.forEach(w => { xs.push(acc); acc += (W - 48) * w / total; });
+  let fs = Math.min(rh * 0.5, 44);
+  const allRows = s.header ? [s.header, ...s.rows] : [s.rows[0].map(() => ""), ...s.rows];
+  allRows.forEach((row, r) => {
+    if (r === 0 && !s.header) return;
+    const start = r === 0 ? 0.3 : 0.7 + (r - 1) * (s.stagger || 0.45);
+    const p = easeOut(prog(t, start, 0.45));
+    const y = top + (s.header ? r : r - 1) * rh;
+    const g = el("g", { transform: `translate(${(1 - p) * 60},0)`, opacity: p });
+    if (r === 0) g.appendChild(el("rect", { x: 12, y, width: W - 24, height: rh - 8, rx: 14, fill: C.navy }));
+    else if (r % 2 === 0) g.appendChild(el("rect", { x: 12, y, width: W - 24, height: rh - 8, rx: 14, fill: C.band }));
+    row.forEach((cell, i) => {
+      const txt = typeof cell === "object" ? cell.t : String(cell);
+      const col = r === 0 ? "#fff" : (typeof cell === "object" && cell.c) || C.ink;
+      const shown = r === 0 || i === 0 ? txt : countUp(txt, prog(t, start + 0.15, 0.9));
+      const cx = i === 0 ? xs[i] + 16 : xs[i] + (W - 48) * widths[i] / total / 2;
+      g.appendChild(el("text", { x: cx, y: y + rh / 2 + fs * 0.32, "text-anchor": i === 0 ? "start" : "middle",
+                                 "font-size": fs, "font-weight": r === 0 || i === 0 ? 700 : 500, fill: col }, shown));
+    });
+    svg.appendChild(g);
+  });
+  note(svg, s.note, t, 0.7 + s.rows.length * (s.stagger || 0.45));
+}
+
+// ---------------------------------------------------------------- 範本：虧損回本（每一組：虧多少 vs 要賺多少，依序長出來）
+function drawRecovery(svg, s, t) {
+  title(svg, s.title, t);
+  const groups = s.losses, base = H - 110, top = 150, maxV = Math.max(...groups.map(l => 100 / (100 - l) * 100 - 100));
+  const gw = (W - 160) / groups.length, bw = Math.min(70, gw * 0.3);
+  const Y = v => (base - top) * v / maxV;
+  svg.appendChild(el("line", { x1: 60, x2: W - 60, y1: base, y2: base, stroke: "#cfcac0", "stroke-width": 2, opacity: easeOut(prog(t, 0.3, 0.5)) }));
+  const lp = easeOut(prog(t, 0.4, 0.5));
+  [["虧損", C.green], ["回本需要的漲幅", C.red]].forEach(([nm, c], k) => {
+    svg.appendChild(el("rect", { x: W - 420 + k * 170, y: 82, width: 26, height: 26, rx: 6, fill: c, opacity: lp }));
+    svg.appendChild(el("text", { x: W - 386 + k * 170, y: 103, "font-size": 22, fill: C.ink, opacity: lp }, nm));
+  });
+  groups.forEach((l, i) => {
+    const need = 100 / (100 - l) * 100 - 100;
+    const st = 0.8 + i * (s.stagger || 0.9);
+    const p1 = ease(prog(t, st, 0.5)), p2 = ease(prog(t, st + 0.35, 0.7));
+    const cx = 80 + gw * i + gw / 2;
+    const h1 = Y(l) * p1, h2 = Y(need) * p2;
+    svg.appendChild(el("rect", { x: cx - bw - 6, y: base - h1, width: bw, height: h1, rx: 8, fill: C.green }));
+    svg.appendChild(el("rect", { x: cx + 6, y: base - h2, width: bw, height: h2, rx: 8, fill: C.red }));
+    if (p1 > 0) svg.appendChild(el("text", { x: cx - bw / 2 - 6, y: base - h1 - 12, "text-anchor": "middle", "font-size": 24, "font-weight": 700, fill: C.green },
+                                     countUp(`-${l}%`, p1)));
+    if (p2 > 0) svg.appendChild(el("text", { x: cx + bw / 2 + 6, y: base - h2 - 12, "text-anchor": "middle", "font-size": 26, "font-weight": 800, fill: C.red },
+                                     "+" + countUp(`${need.toFixed(need % 1 ? 1 : 0)}%`, p2)));
+    svg.appendChild(el("text", { x: cx, y: base + 40, "text-anchor": "middle", "font-size": 26, "font-weight": 700, fill: C.ink, opacity: easeOut(prog(t, st, 0.4)) },
+                       `虧 ${l}%`));
+  });
+  note(svg, s.note, t, 0.8 + groups.length * (s.stagger || 0.9));
+}
+
+// ---------------------------------------------------------------- 範本：重點卡（標題 → 底線 → 條列一條一條出現）
+function wrapText(svg, str, fs, maxW) {
+  const out = []; let cur = "";
+  for (const ch of str) {
+    if (cur && measure(svg, cur + ch, fs) > maxW && !"，。、；：！？）」%".includes(ch)) { out.push(cur); cur = ch; }
+    else cur += ch;
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+function drawPoints(svg, s, t) {
+  const tp = easeOut(prog(t, 0, 0.6));
+  let fsT = s.tall ? 76 : 66, fsP = s.tall ? 54 : 46;
+  while (fsT > 30 && measure(svg, s.title, fsT, 800) > W * 0.92) fsT -= 2;
+  let items;
+  if (s.tall) {                       // 直式：字維持大，長的自動換行
+    items = s.points.map(p => wrapText(svg, p, fsP, W - 150));
+  } else {                            // 橫式：一條一行，太寬就縮字
+    while (fsP > 24 && Math.max(...s.points.map(l => measure(svg, l, fsP))) + fsP + 40 > W * 0.9) fsP -= 2;
+    items = s.points.map(p => [p]);
+  }
+  const lh = fsP * 1.35, gap = fsP * 0.75;
+  const blockW = Math.max(...items.flat().map(l => measure(svg, l, fsP))) + fsP + 34;
+  const blockH = fsT * 1.5 + items.reduce((a, it) => a + it.length * lh + gap, 0);
+  let y = Math.max(fsT + 20, (H - blockH) / 2 + fsT * 0.9);
+  svg.appendChild(el("text", { x: W / 2, y: y - 12 * (1 - tp), "text-anchor": "middle", "font-size": fsT, "font-weight": 800, fill: C.navy, opacity: tp }, s.title));
+  const up = ease(prog(t, 0.4, 0.6));
+  svg.appendChild(el("line", { x1: W / 2 - 200 * up, x2: W / 2 + 200 * up, y1: y + 26, y2: y + 26, stroke: C.orange, "stroke-width": 6, "stroke-linecap": "round" }));
+  y += fsT * 0.9 + gap;
+  const x0 = Math.max(36, (W - blockW) / 2 + 11);
+  items.forEach((lines, i) => {
+    const st = 0.9 + i * (s.stagger || 0.6);
+    const p = easeOut(prog(t, st, 0.5)), d = back(prog(t, st, 0.45));
+    y += lh;
+    svg.appendChild(el("circle", { cx: x0, cy: y - fsP * 0.33, r: 11 * clamp(d, 0, 1.3), fill: C.orange }));
+    lines.forEach((ln, j) => {
+      svg.appendChild(el("text", { x: x0 + 34 + (1 - p) * 40, y: y + j * lh, "font-size": fsP, fill: C.ink, opacity: p }, ln));
+    });
+    y += (lines.length - 1) * lh + gap;
+  });
+}
+
+// ---------------------------------------------------------------- 範本：大數字卡（數字跳上去）
+function drawBig(svg, s, t) {
+  const tp = easeOut(prog(t, 0, 0.5));
+  svg.appendChild(el("text", { x: W / 2, y: H * 0.17, "text-anchor": "middle", "font-size": 46, "font-weight": 700, fill: C.ink, opacity: tp }, s.title));
+  const bp = prog(t, 0.4, 1.2), sc = 0.85 + 0.15 * back(prog(t, 0.4, 0.6));
+  const g = el("g", { transform: `translate(${W / 2},${H * 0.47}) scale(${sc})` });
+  g.appendChild(el("text", { x: 0, y: 0, "text-anchor": "middle", "font-size": s.size || 120, "font-weight": 800, fill: s.color || C.ink,
+                             opacity: easeOut(prog(t, 0.4, 0.3)) }, countUp(s.big, bp)));
+  svg.appendChild(g);
+  (s.lines || []).forEach((ln, i) => {
+    const p = easeOut(prog(t, 1.3 + i * 0.35, 0.5));
+    svg.appendChild(el("text", { x: W / 2, y: H * 0.66 + i * 52 + (1 - p) * 16, "text-anchor": "middle", "font-size": 34, fill: C.muted, opacity: p }, ln));
+  });
+}
+
+// ---------------------------------------------------------------- 範本：直條圖（一根根長出來，最後一根強調）
+function drawBars(svg, s, t) {
+  title(svg, s.title, t);
+  const L = 110, R = W - 40, T = 110, B = H - 70, n = s.values.length;
+  const vals = s.values, hi = Math.max(...vals, s.ref || 0) * 1.12, lo = Math.min(0, ...vals) * 1.12;
+  const Y = v => B - (B - T) * (v - lo) / (hi - lo), bw = (R - L) / n * 0.7;
+  const ap = easeOut(prog(t, 0.3, 0.5));
+  for (const v of niceTicks(lo, hi)) {
+    svg.appendChild(el("line", { x1: L, x2: R, y1: Y(v), y2: Y(v), stroke: "#e3dfd6", "stroke-width": 1.5, opacity: ap }));
+    svg.appendChild(el("text", { x: L - 12, y: Y(v) + 7, "text-anchor": "end", "font-size": 19, fill: C.muted, opacity: ap }, Math.round(v).toLocaleString()));
+  }
+  vals.forEach((v, i) => {
+    const p = ease(prog(t, 0.6 + i * (2.2 / n), 0.5));
+    const x = L + (R - L) * (i + 0.5) / n - bw / 2, y0 = Y(0), y1 = Y(v * p);
+    const c = s.colors ? s.colors[i] : (i === n - 1 ? C.red : "#b8c4d9");
+    svg.appendChild(el("rect", { x, y: Math.min(y0, y1), width: bw, height: Math.abs(y1 - y0), rx: 4, fill: c }));
+    if (s.labels && i % Math.max(1, Math.floor(n / 6)) === 0)
+      svg.appendChild(el("text", { x: x + bw / 2, y: B + 30, "text-anchor": "middle", "font-size": 17, fill: C.muted, opacity: ap }, s.labels[i]));
+  });
+  if (s.ref !== undefined) {
+    const rp = ease(prog(t, 2.9, 0.6));
+    svg.appendChild(el("line", { x1: L, x2: L + (R - L) * rp, y1: Y(s.ref), y2: Y(s.ref), stroke: C.orange, "stroke-width": 4, "stroke-dasharray": "12 8" }));
+    svg.appendChild(el("text", { x: L + 8, y: Y(s.ref) - 10, "font-size": 22, "font-weight": 700, fill: C.orange, opacity: rp }, s.refLabel || ""));
+  }
+  if (s.lastLabel) {
+    const lp = back(prog(t, 3.0, 0.5));
+    svg.appendChild(el("text", { x: L + (R - L) * (n - 0.5) / n, y: Y(vals[n - 1]) - 14, "text-anchor": "middle", "font-size": 26, "font-weight": 800,
+                                 fill: C.red, opacity: clamp(lp) }, s.lastLabel));
+  }
+}
+
+// ---------------------------------------------------------------- 範本：橫條圖（類股排行，從中線往兩邊長）
+function drawHbar(svg, s, t) {
+  title(svg, s.title, t);
+  const n = s.items.length, T = 100, B = H - 30, rh = (B - T) / n, mid = W * 0.55, span = Math.max(...s.items.map(x => Math.abs(x[1]))) || 1;
+  const scale = (W - mid - 140) / span;
+  svg.appendChild(el("line", { x1: mid, x2: mid, y1: T, y2: B, stroke: "#bbb", "stroke-width": 2, opacity: easeOut(prog(t, 0.3, 0.4)) }));
+  s.items.forEach(([name, v], i) => {
+    const p = ease(prog(t, 0.5 + i * 0.22, 0.6)), y = T + i * rh + rh * 0.18, h = rh * 0.64, w = Math.abs(v) * scale * p;
+    const c = v > 0 ? C.red : C.green;
+    svg.appendChild(el("rect", { x: v >= 0 ? mid : mid - w, y, width: w, height: h, rx: 6, fill: c }));
+    svg.appendChild(el("text", { x: mid - (v >= 0 ? 14 : w + 14), y: y + h * 0.75, "text-anchor": "end", "font-size": 24, fill: C.ink,
+                                 opacity: easeOut(prog(t, 0.4 + i * 0.22, 0.4)) }, name));
+    if (p > 0.05) svg.appendChild(el("text", { x: v >= 0 ? mid + w + 12 : mid + 12, y: y + h * 0.75, "font-size": 24, "font-weight": 700, fill: c },
+                                       countUp(`${v > 0 ? "+" : ""}${v.toFixed(2)}%`, p)));
+  });
+}
+
+// ---------------------------------------------------------------- 範本：除息（股價分成股票＋現金，總額不變）
+function drawDividend(svg, s, t) {
+  title(svg, s.title, t);
+  const base = H - 110, unit = 3.4, bw = 200, x0 = 120, xc = 480, price = s.price, div = s.div;
+  const split = ease(prog(t, 1.0, 1.4));
+  // 股票
+  const hStock = unit * (price - div * split);
+  svg.appendChild(el("rect", { x: x0, y: base - hStock, width: bw, height: hStock, rx: 12, fill: C.navy }));
+  svg.appendChild(el("text", { x: x0 + bw / 2, y: base + 44, "text-anchor": "middle", "font-size": 30, "font-weight": 700, fill: C.ink }, "股票"));
+  svg.appendChild(el("text", { x: x0 + bw / 2, y: base - hStock - 20, "text-anchor": "middle", "font-size": 40, "font-weight": 800, fill: C.navy },
+                     `${(price - div * split).toFixed(split > 0 && split < 1 ? 1 : 0)} 元`));
+  // 飛出去的股息
+  const hDiv = unit * div;
+  const fx = x0 + (xc - x0) * split, fy = base - unit * price + (unit * price - hDiv) * split;
+  if (split > 0) {
+    svg.appendChild(el("rect", { x: fx, y: fy - 0, width: bw, height: hDiv, rx: 10, fill: C.orange }));
+  }
+  svg.appendChild(el("rect", { x: xc, y: base - 120, width: bw, height: 120, rx: 16, fill: "none", stroke: C.orange, "stroke-width": 3, "stroke-dasharray": "10 8",
+                               opacity: easeOut(prog(t, 0.6, 0.5)) }));
+  svg.appendChild(el("text", { x: xc + bw / 2, y: base + 44, "text-anchor": "middle", "font-size": 30, "font-weight": 700, fill: C.ink,
+                               opacity: easeOut(prog(t, 0.6, 0.5)) }, "現金（股息）"));
+  if (split > 0.95) svg.appendChild(el("text", { x: xc + bw / 2, y: base - hDiv - 24, "text-anchor": "middle", "font-size": 40, "font-weight": 800, fill: C.orange }, `${div} 元`));
+  // 總和
+  const sp = back(prog(t, 2.8, 0.6));
+  svg.appendChild(el("text", { x: W - 40, y: 190, "text-anchor": "end", "font-size": 44, "font-weight": 800, fill: C.ink, opacity: clamp(sp) },
+                     `${price - div} ＋ ${div} ＝ ${price}`));
+  svg.appendChild(el("text", { x: W - 40, y: 240, "text-anchor": "end", "font-size": 28, fill: C.muted, opacity: clamp(sp) }, s.caption || "總資產沒有變多"));
+  // 三種結局
+  const outs = s.outcomes || [];
+  outs.forEach((o, i) => {
+    const p = easeOut(prog(t, 3.8 + i * 0.5, 0.5));
+    svg.appendChild(el("text", { x: W - 40, y: 320 + i * 54, "text-anchor": "end", "font-size": 30, "font-weight": 700, fill: o.c, opacity: p,
+                                 transform: `translate(${(1 - p) * 40},0)` }, o.t));
+  });
+}
+
+const TEMPLATES = { line: drawLine, grid: drawGrid, recovery: drawRecovery, dividend: drawDividend, points: drawPoints, big: drawBig, bars: drawBars, hbar: drawHbar };
+
+window.setup = function (spec) {
+  SPEC = spec; W = spec.w; H = spec.h;
+  const st = document.getElementById("stage");
+  st.style.width = W + "px"; st.style.height = H + "px";
+  const svg = document.getElementById("svg");
+  svg.setAttribute("width", W); svg.setAttribute("height", H); svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+};
+window.renderAt = function (t) {
+  const svg = document.getElementById("svg");
+  while (svg.firstChild) svg.removeChild(svg.firstChild);
+  TEMPLATES[SPEC.type](svg, SPEC, t);
+};
+</script>
+</body>
+</html>

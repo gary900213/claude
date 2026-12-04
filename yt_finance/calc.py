@@ -50,7 +50,12 @@ def _lines(series: list[tuple[str, list[float], str]], title: str, size, xlabel=
     ax.set_title(title, fontsize=30, loc="left", weight="bold", color="#28283a", pad=16)
     if note:
         fig._note = note
-    return _png(fig)
+    img = _png(fig)
+    n = max(len(ys) for _, ys, _ in series)
+    img.anim = {"type": "line", "w": size[0], "h": size[1], "title": title, "yfmt": "wan", "note": note, "xlabel": xlabel,
+                "xticks": [[i, str(i)] for i in range(0, n, 5)],
+                "series": [{"name": nm, "color": c, "values": list(ys), "dash": c == GREY} for nm, ys, c in series]}
+    return img
 
 
 # ------------------------------------------------------------------ 純計算的例子
@@ -178,7 +183,12 @@ def dca(size, symbol="^TWII", name="台股大盤（加權指數）", monthly=500
     ax.legend(fontsize=19, loc="upper left")
     ax.set_title(f"每月定額 {monthly:,} 元買 {name}", fontsize=30, loc="left", weight="bold", color="#28283a", pad=16)
     fig._note = f"資料：Yahoo Finance，以加權指數月收盤模擬，{start:%Y/%m}～{end:%Y/%m}，未含股息與費用。過去績效不代表未來。"
-    return _png(fig), {
+    img = _png(fig)
+    img.anim = {"type": "line", "w": size[0], "h": size[1], "title": f"每月定額 {monthly:,} 元買 {name}", "yfmt": "wan", "draw": 3.4,
+                "note": fig._note, "xticks": [[i, str(px[i][0].year)] for i in yt],
+                "series": [{"name": "資產市值", "color": BLUE, "values": val_line, "fill": True},
+                           {"name": "累積投入本金", "color": GREY, "values": inv_line, "dash": True, "label": True}]}
+    return img, {
         "dca_name": name, "dca_years": years, "dca_monthly": f"{monthly:,}", "dca_invested": wan(invested), "dca_final": wan(final),
         "dca_ret": f"{(final / invested - 1) * 100:.0f}%", "dca_worst": f"{abs(worst) * 100:.0f}%", "dca_start": f"{start.year} 年",
     }
@@ -267,7 +277,12 @@ def diversify(size, years=10):
     ax.legend(fontsize=18, loc="upper left")
     ax.set_title(f"近 {years} 年：分散 vs 集中（1 元變成幾元）", fontsize=30, loc="left", weight="bold", color="#28283a", pad=16)
     fig._note = "資料：Yahoo Finance 月收盤價指數（未含股息、未計匯率），僅為示意。過去績效不代表未來。"
-    return _png(fig), {
+    img = _png(fig)
+    img.anim = {"type": "line", "w": size[0], "h": size[1], "title": f"近 {years} 年：分散 vs 集中（1 元變成幾元）", "yfmt": "x",
+                "zero": False, "draw": 3.4, "note": fig._note, "xticks": [[i, str(dates[i][0])] for i in yt],
+                "series": [{"name": "只買台股", "color": RED, "values": tw}, {"name": "只買美股", "color": BLUE, "values": us},
+                           {"name": "台美各半", "color": PURPLE, "values": mix}]}
+    return img, {
         "mdd_tw": f"{abs(mdd(tw)) * 100:.0f}%", "mdd_us": f"{abs(mdd(us)) * 100:.0f}%", "mdd_mix": f"{abs(mdd(mix)) * 100:.0f}%",
         "x_tw": f"{tw[-1]:.1f}", "x_us": f"{us[-1]:.1f}", "x_mix": f"{mix[-1]:.1f}", "div_years": years,
     }
@@ -352,6 +367,10 @@ def dividend(size, price=100, div=5):
         rows.append([name, f"{p_end} 元", (f"{total * 100:+.0f}%", cards.UP if total > 0 else cards.DOWN if total < 0 else cards.INK)])
     img = cards.grid_card(f"股價 {price} 元、配息 {div} 元，你真的賺到了嗎？", ["除息後的走勢", "股價", "總報酬（含股息）"], rows, size,
                           note="除息當天股價會先扣掉股息；單筆股利 2 萬元以上另扣 2.11% 二代健保補充保費")
+    img.anim = {"type": "dividend", "w": size[0], "h": size[1], "title": f"除息：股價 {price} 元、配息 {div} 元", "price": price, "div": div,
+                "caption": "除息當下，總資產沒有變多",
+                "outcomes": [{"t": f"填息：漲回 {price} 元 → +5%", "c": RED}, {"t": f"沒填息：停在 {after} 元 → 0%", "c": "#28283a"},
+                             {"t": "貼息：跌到 90 元 → -5%", "c": GREEN}]}
     return img, {"price": price, "div": div, "after": after}
 
 
@@ -371,6 +390,8 @@ def recovery(size, losses=(0.1, 0.2, 0.3, 0.5, 0.8)):
         rows.append([(f"虧 {l * 100:.0f}%", cards.DOWN), (f"要賺 {need * 100:.1f}%", cards.UP)])
         vals[f"r{int(l * 100)}"] = f"{need * 100:.1f}%".replace(".0%", "%")
     img = cards.grid_card("虧損之後，要賺多少才能回本？", ["虧損", "回本需要的漲幅"], rows, size, note="虧得越多，回本越難，而且難度不是線性增加")
+    img.anim = {"type": "recovery", "w": size[0], "h": size[1], "title": "虧損之後，要賺多少才能回本？",
+                "losses": [int(l * 100) for l in losses], "note": "虧得越多，回本越難，而且難度不是線性增加"}
     return img, vals
 
 

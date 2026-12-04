@@ -69,7 +69,7 @@ CLOSINGS = [
 # ================================================================== 經濟數據
 def macro(mac: dict, m: dict[str, Series]) -> dict:
     segs: list[dict] = []
-    say = lambda who, text, visual=None: segs.append({"who": who, "text": text, "visual": visual})
+    say = lambda who, text, visual=None: segs.append({"who": who, "text": text, "visual": visual, "anim": getattr(visual, "anim", None)})
     cpi, cpi0 = mac["cpi_yoy"], mac["cpi_yoy_prev"]
     core, core0 = mac["core_yoy"], mac["core_yoy_prev"]
     un, un0 = mac["unemployment"], mac["unemployment_prev"]
@@ -163,7 +163,8 @@ def lesson(t: dict) -> dict:
             {"text": ("" if any(tt["takeaway"][:8] in x for _, x in t["lines"]) else f"🐢 龜爺：{tt['takeaway']}\n\n")
                      + "🎬 影片：{youtube_url}\n\n⚠️ 理財觀念分享，不構成投資建議。", "visuals": []},
         ]
-    segs = [{"who": who, "text": text, "visual": card if i == 0 else None} for i, (who, text) in enumerate(t["lines"])]
+    segs = [{"who": who, "text": text, "visual": card if i == 0 else None, "anim": getattr(card, "anim", None) if i == 0 else None}
+            for i, (who, text) in enumerate(t["lines"])]
     if t.get("long"):
         segs.append({"who": "guiye", "text": "想看實際算給你看的完整版，記得到頻道找「賺錢心經完整版」喔！", "visual": None, "video_only": True})
     return {
@@ -193,7 +194,8 @@ def guide(t: dict) -> dict:
             img = cards.point_card(spec["points"]["title"], spec["points"]["points"], PANEL_W)
         chaps.append((chap["name"], spec, img))
         for i, (who, text) in enumerate(chap["lines"]):
-            segs.append({"who": who, "text": text.format(**vals), "visual": img if i == 0 else None, "chapter": chap["name"]})
+            segs.append({"who": who, "text": text.format(**vals), "visual": img if i == 0 else None, "chapter": chap["name"],
+                         "anim": getattr(img, "anim", None) if i == 0 else None})
 
     # Threads 專用文案：鉤子 → 每章重點條列 → 龜爺一句話＋影片連結
     tt = t["thread"]

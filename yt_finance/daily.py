@@ -32,7 +32,7 @@ def daily(m: dict[str, Series], inst: dict | None, breadth: dict | None,
     chapter = [""]
 
     def say(who: str, text: str, visual=None):
-        segs.append({"who": who, "text": text, "visual": visual, "chapter": chapter[0]})
+        segs.append({"who": who, "text": text, "visual": visual, "chapter": chapter[0], "anim": getattr(visual, "anim", None)})
 
     def ch(name: str):
         chapter[0] = name
