@@ -86,5 +86,6 @@ const FIRST_STEPS = `
       <li>到「設定 → <a href="#budget">每月預算</a>」設定預算，首頁會告訴你每天還能花多少。</li>
       <li>想要刷卡後自動記帳，到「設定 → <a href="#applepay">刷卡自動記帳</a>」照著設定一次。</li>
     </ol>
+    <p><a href="#tutorial">🎬 看動畫示範怎麼操作 ›</a></p>
     <p class="muted">資料只存在這支手機，別人看不到。記得偶爾到「設定」匯出備份。</p>
   </div>`;

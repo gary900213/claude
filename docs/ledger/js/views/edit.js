@@ -151,14 +151,23 @@ export async function render(el, ctx) {
     resultEl.textContent = hasOperator(state.expr) && Number.isFinite(value) ? `= ${formatAmount(value)}` : '';
   }
 
+  // 按鍵盤時讓數字跳一下（重新觸發 CSS 動畫）
+  function bumpAmount() {
+    exprEl.classList.remove('bump');
+    void exprEl.offsetWidth;
+    exprEl.classList.add('bump');
+  }
+
   function showErrors(errors = {}) {
     for (const p of el.querySelectorAll('[data-err]')) p.textContent = errors[p.dataset.err] ?? '';
   }
 
   function press(key) {
+    const before = state.expr;
     state.expr = pressKey(state.expr, key);
     el.querySelector('[data-err="amount"]').textContent = '';
     paintAmount();
+    if (state.expr !== before) bumpAmount();
   }
 
   el.addEventListener('click', async (e) => {

@@ -16,8 +16,29 @@ function setup(canvas, height) {
   return { ctx, width, height };
 }
 
-/** 環形圖。items: [{ value, color }] */
-export function drawDonut(canvas, items, total) {
+const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const easeOut = (t) => 1 - (1 - t) ** 3;
+
+/**
+ * 圖表進場動畫：draw(progress) 會以 0 → 1 被呼叫數次（約 0.7 秒）。
+ * 「減少動態效果」時直接畫完成的樣子。
+ */
+export function animateChart(draw, duration = 700) {
+  if (reduceMotion()) {
+    draw(1);
+    return;
+  }
+  const start = performance.now();
+  const frame = (now) => {
+    const t = Math.min(1, (now - start) / duration);
+    draw(easeOut(t));
+    if (t < 1) requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
+
+/** 環形圖。items: [{ value, color }]；progress 0~1 是進場動畫的進度 */
+export function drawDonut(canvas, items, total, progress = 1) {
   const c = setup(canvas, 200);
   if (!c) return;
   const { ctx, width, height } = c;
@@ -38,9 +59,10 @@ export function drawDonut(canvas, items, total) {
   if (!total) {
     ring(0, Math.PI * 2, cssVar('--line'));
   } else {
+    ring(0, Math.PI * 2, cssVar('--line'));
     let a = -Math.PI / 2;
     for (const it of items) {
-      const span = (it.value / total) * Math.PI * 2;
+      const span = (it.value / total) * Math.PI * 2 * progress;
       ring(a, a + span, it.color);
       // 類別之間留一條細縫
       if (items.length > 1) {
@@ -61,11 +83,11 @@ export function drawDonut(canvas, items, total) {
   ctx.fillText('總支出', cx, cy - 12);
   ctx.fillStyle = cssVar('--text');
   ctx.font = `600 18px ${cssVar('--font')}`;
-  ctx.fillText(formatAmount(total), cx, cy + 10);
+  ctx.fillText(formatAmount(Math.round(total * progress)), cx, cy + 10);
 }
 
-/** 收入／支出並排長條圖。data: [{ label, income, expense }] */
-export function drawBars(canvas, data) {
+/** 收入／支出並排長條圖。data: [{ label, income, expense }]；progress 0~1 是進場動畫的進度 */
+export function drawBars(canvas, data, progress = 1) {
   const c = setup(canvas, 200);
   if (!c) return;
   const { ctx, width, height } = c;
@@ -94,7 +116,8 @@ export function drawBars(canvas, data) {
   const group = plotW / data.length;
   const bw = Math.min(16, group * 0.3);
   const colors = { income: cssVar('--income'), expense: cssVar('--expense') };
-  const bar = (x, v, color) => {
+  const bar = (x, value, color) => {
+    const v = value * progress;
     if (!v) return;
     const top = y(v);
     const h = pad.top + plotH - top;

@@ -534,7 +534,7 @@ h1, h2, h3 { margin: 0; }
 body.fullscreen .tabbar, body.fullscreen .fab, body.fullscreen .preview-wrap { display: none; }
 body.fullscreen .view { padding-bottom: calc(var(--safe-bottom) + 32px); }
 /* 預算、固定收支頁面不需要浮動按鈕 */
-body:has(.page-budget, .page-recurring, .page-applepay) .fab { display: none; }
+body:has(.page-budget, .page-recurring, .page-applepay, .page-tutorial) .fab { display: none; }
 
 .toast {
   position: fixed; left: 50%; z-index: 20;
@@ -553,3 +553,160 @@ body:has(.page-budget, .page-recurring, .page-applepay) .fab { display: none; }
 .cloud-box .section-head { margin-bottom: 0; }
 
 @media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
+
+/* ==========================================================================
+   動態效果：換頁方向、列表浮現、按下回饋、彈出、進度條成長。
+   手機設定「減少動態效果」時全部不播放。
+   ========================================================================== */
+:root {
+  --ease-out: cubic-bezier(.22, 1, .36, 1);
+  --ease-spring: cubic-bezier(.34, 1.56, .64, 1);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* 換頁：進到下一層從右邊滑入、回上一層從左邊滑入、切換分頁淡入 */
+  .page.enter-forward { animation: page-in-right .32s var(--ease-out) both; }
+  .page.enter-back { animation: page-in-left .32s var(--ease-out) both; }
+  .page.enter-fade { animation: page-fade .24s ease-out both; }
+
+  /* 剛換到的頁面：卡片、每天的紀錄、排行依序浮現 */
+  .page[class*="enter-"] .summary-item,
+  .page[class*="enter-"] .card,
+  .page[class*="enter-"] .day,
+  .page[class*="enter-"] .rank li,
+  .page[class*="enter-"] .pill { animation: rise .4s var(--ease-out) both; }
+  .page[class*="enter-"] .summary-item:nth-child(2) { animation-delay: 40ms; }
+  .page[class*="enter-"] .summary-item:nth-child(3) { animation-delay: 80ms; }
+  .page[class*="enter-"] .card:nth-of-type(2), .page[class*="enter-"] .day:nth-child(2), .page[class*="enter-"] .rank li:nth-child(2) { animation-delay: 60ms; }
+  .page[class*="enter-"] .card:nth-of-type(3), .page[class*="enter-"] .day:nth-child(3), .page[class*="enter-"] .rank li:nth-child(3) { animation-delay: 110ms; }
+  .page[class*="enter-"] .card:nth-of-type(n + 4), .page[class*="enter-"] .day:nth-child(n + 4), .page[class*="enter-"] .rank li:nth-child(n + 4) { animation-delay: 150ms; }
+
+  /* 按下去的回饋 */
+  .btn, .cat, .chip, .tx, .menu-row, .icon-btn, .tabbar a, .rank-link {
+    transition: transform .14s ease, background-color .2s, border-color .2s, box-shadow .2s, color .2s;
+  }
+  .btn:active, .cat:active, .chip:active, .menu-row:active, .icon-btn:active, .tabbar a:active { transform: scale(.96); }
+  .tx:active, .rank-link:active { transform: scale(.985); }
+  .fab { transition: transform .25s var(--ease-spring), box-shadow .2s; }
+  .fab:active { transform: scale(.88); }
+  .segmented button { transition: background-color .2s, color .2s, box-shadow .2s; }
+
+  /* 選到的類別、目前分頁的圖示彈一下；輸入金額時數字跳一下 */
+  .cat[aria-checked="true"] .cat-icon,
+  .tabbar a[aria-current] svg { animation: pop .36s var(--ease-spring); }
+  .amount-expr.bump { animation: bump .2s var(--ease-out); }
+
+  /* 對話框 */
+  .sheet[open] { animation: sheet-in .28s var(--ease-out); }
+  .sheet[open]::backdrop { animation: fade-in .28s ease-out; }
+
+  /* 進度條、排行條由左長出來 */
+  .progress i, .rank-bar i { transform-origin: left center; animation: grow .7s var(--ease-out) both; }
+
+  /* 提示：彈出；錯誤訊息：輕微搖一下 */
+  .toast { transition: opacity .25s, transform .35s var(--ease-spring); }
+  .field-error:not(:empty) { animation: shake .3s ease; }
+}
+
+@keyframes page-in-right { from { opacity: 0; transform: translateX(28px); } }
+@keyframes page-in-left { from { opacity: 0; transform: translateX(-28px); } }
+@keyframes page-fade { from { opacity: 0; transform: translateY(6px); } }
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+@keyframes pop { 0% { transform: scale(.78); } 100% { transform: scale(1); } }
+@keyframes bump { 0% { transform: translateY(3px) scale(.96); } }
+@keyframes sheet-in { from { opacity: 0; transform: translateY(18px) scale(.97); } }
+@keyframes fade-in { from { opacity: 0; } }
+@keyframes grow { from { transform: scaleX(0); } }
+@keyframes shake { 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
+
+/* ==========================================================================
+   使用教學（#tutorial）：示意手機、手指、步驟
+   ========================================================================== */
+.demos { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 14px; }
+.demo h2 { font-size: 1rem; margin-bottom: 10px; }
+.demo-body { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 14px; align-items: start; margin-bottom: 10px; }
+.demo-phone {
+  position: relative; height: 290px; border: 5px solid var(--text); border-radius: 22px;
+  background: var(--bg); overflow: hidden; font-size: .62rem;
+}
+.demo-screen { position: absolute; inset: 0; padding: 10px 8px; display: flex; flex-direction: column; }
+.demo-steps { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 8px; font-size: .86rem; color: var(--muted); }
+.demo-steps li { transition: color .2s; }
+.demo-steps li.on { color: var(--text); font-weight: 600; }
+.demo-steps li.done { color: var(--text); }
+.demo-steps li.on::marker { color: var(--primary); }
+
+/* 手指：半透明圓點，點下去會縮一下並泛起漣漪 */
+.demo-finger {
+  position: absolute; top: 0; left: 0; width: 24px; height: 24px; margin: -12px 0 0 -12px;
+  border-radius: 50%; background: rgb(79 70 229 / 45%); border: 2px solid rgb(255 255 255 / 90%);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 25%); opacity: 0; pointer-events: none; z-index: 5;
+  transition: transform .5s var(--ease-out), opacity .25s;
+}
+.demo-finger.show { opacity: 1; }
+.demo-finger.tap { scale: .75; }
+.demo-finger.tap::after {
+  content: ''; position: absolute; inset: -8px; border-radius: 50%; border: 2px solid rgb(79 70 229 / 60%);
+  animation: ripple .45s ease-out forwards;
+}
+@keyframes ripple { from { scale: .5; opacity: 1; } to { scale: 1.6; opacity: 0; } }
+
+/* 示意畫面的元件 */
+.m-view { display: flex; flex-direction: column; gap: 5px; flex: 1; min-height: 0; }
+.m-title { font-size: .8rem; font-weight: 700; margin-bottom: 2px; }
+.m-sum { padding: 5px 6px; border-radius: 7px; background: var(--card); color: var(--muted); }
+.m-sum b { color: var(--expense); margin-left: 4px; }
+.m-list { display: flex; flex-direction: column; gap: 3px; }
+.m-row { display: flex; justify-content: space-between; gap: 4px; padding: 5px 6px; border-radius: 7px; background: var(--card); }
+.m-row b { color: var(--expense); }
+.m-fab {
+  position: absolute; right: 10px; bottom: 12px; width: 28px; height: 28px; border-radius: 50%;
+  display: grid; place-items: center; background: var(--primary); color: #fff; font-size: .9rem; font-weight: 700;
+}
+.m-amount { padding: 5px 8px; border-radius: 8px; background: var(--card); color: var(--expense); font-size: .7rem; }
+.m-amount b { font-size: 1.05rem; }
+.m-amount small { float: right; margin-top: 4px; font-weight: 600; }
+.m-cats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; }
+.m-cats span { display: flex; flex-direction: column; align-items: center; padding: 3px 0; border-radius: 6px; background: var(--card); border: 1.5px solid transparent; }
+.m-cats span.on { border-color: var(--expense); }
+.m-cats i { font-style: normal; font-size: .5rem; }
+.m-keys { margin-top: auto; display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; }
+.m-keys span { display: grid; place-items: center; height: 20px; border-radius: 5px; background: var(--card); font-weight: 600; }
+.m-keys span.save { background: var(--expense); color: #fff; font-size: .5rem; }
+.m-chips { display: flex; align-items: center; gap: 3px; white-space: nowrap; overflow: hidden; }
+.m-chips small { color: var(--muted); font-size: .5rem; }
+.m-chips span { padding: 2px 5px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); font-size: .52rem; }
+.m-field { padding: 4px 6px; border-radius: 6px; background: var(--card); color: var(--muted); }
+.m-field b { color: var(--text); margin-left: 4px; }
+.m-donut {
+  align-self: center; width: 84px; height: 84px; margin: 4px 0; border-radius: 50%; display: grid; place-items: center;
+  background: conic-gradient(#f97316 0 52%, #3b82f6 0 83%, #a855f7 0);
+  -webkit-mask: radial-gradient(circle, transparent 26px, #000 27px); mask: radial-gradient(circle, transparent 26px, #000 27px);
+}
+.m-donut span { display: none; }
+.m-rank { display: flex; align-items: center; gap: 4px; padding: 5px 6px; border-radius: 7px; background: var(--card); }
+.m-rank i { width: 7px; height: 7px; border-radius: 50%; }
+.m-rank b { margin-left: auto; }
+.m-filter { align-self: flex-start; padding: 2px 8px; border-radius: 999px; background: var(--primary-soft); color: var(--primary); font-weight: 600; }
+.m-btn { padding: 5px; border-radius: 7px; text-align: center; background: var(--card); border: 1px solid var(--line); font-weight: 600; }
+.m-btn.danger { color: var(--danger); margin-top: 6px; }
+.m-confirm {
+  position: absolute; left: 10px; right: 10px; top: 40%; padding: 10px 8px; border-radius: 10px;
+  background: var(--card); box-shadow: 0 6px 20px rgb(0 0 0 / 25%); text-align: center; display: flex; flex-direction: column; gap: 8px;
+}
+.m-confirm span { padding: 4px; border-radius: 6px; background: var(--danger); color: #fff; font-weight: 600; }
+.m-toast {
+  position: absolute; left: 50%; bottom: 52px; transform: translate(-50%, 8px); opacity: 0; white-space: nowrap;
+  padding: 4px 10px; border-radius: 999px; background: var(--text); color: var(--bg); transition: opacity .2s, transform .3s var(--ease-out);
+}
+.m-toast.show { opacity: 1; transform: translate(-50%, 0); }
+.m-toast u { color: #a5b4fc; font-weight: 700; text-decoration: none; margin-left: 6px; }
+.demo-screen .pressed { filter: brightness(.88); }
+@media (prefers-reduced-motion: no-preference) {
+  .m-row.new { animation: rise .4s var(--ease-out) both; }
+  .m-view:not([hidden]) { animation: page-fade .25s ease-out; }
+}
+@media (max-width: 380px) {
+  .demo-body { grid-template-columns: 1fr; }
+  .demo-phone { width: 170px; justify-self: center; }
+}

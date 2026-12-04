@@ -9,12 +9,13 @@ import * as edit from './views/edit.js';
 import * as budget from './views/budget.js';
 import * as recurring from './views/recurring.js';
 import * as applepay from './views/applepay.js';
+import * as tutorial from './views/tutorial.js';
 import { esc } from './views/components.js';
 
-const views = { home, list, stats, prefs: settings, add: edit, edit, budget, recurring, applepay };
+const views = { home, list, stats, prefs: settings, add: edit, edit, budget, recurring, applepay, tutorial };
 
 // 子頁面在底部選單要亮哪一個分頁
-const TAB_OF = { budget: 'prefs', recurring: 'prefs', applepay: 'prefs' };
+const TAB_OF = { budget: 'prefs', recurring: 'prefs', applepay: 'prefs', tutorial: 'prefs' };
 
 let navigated = false;
 let renderToken = 0;
@@ -43,6 +44,25 @@ export const replaceRoute = (hash) => location.replace(hash);
 
 let renderCurrent = () => {};
 
+// 換頁動畫的方向：分頁是第 0 層，設定裡的子頁面第 1 層，表單第 2 層。
+// 往深一層從右邊滑入、往淺一層從左邊滑入、同一層淡入；重畫同一頁不做動畫。
+const depthOf = (ctx) => {
+  if (['home', 'list', 'stats', 'prefs'].includes(ctx.name)) return 0;
+  if (ctx.name === 'add' || ctx.name === 'edit' || (ctx.name === 'recurring' && ctx.param)) return 2;
+  return 1;
+};
+let lastRoute = null;
+
+function enterClass(ctx) {
+  const key = `${ctx.name}-${ctx.param ?? ''}`;
+  const prev = lastRoute;
+  lastRoute = { key, depth: depthOf(ctx) };
+  if (!prev || prev.key === key) return '';
+  if (lastRoute.depth > prev.depth) return 'enter-forward';
+  if (lastRoute.depth < prev.depth) return 'enter-back';
+  return 'enter-fade';
+}
+
 /** 重畫目前的頁面（例如背景自動記入固定收支之後） */
 export const refresh = () => renderCurrent();
 
@@ -68,6 +88,8 @@ export function startRouter(container) {
       el.innerHTML = `<p class="empty error">發生錯誤：${esc(err.message)}</p>`;
     }
     if (token !== renderToken) return; // 已經換到別頁了
+    const anim = enterClass(ctx);
+    if (anim) el.classList.add(anim);
     container.replaceChildren(el);
     window.scrollTo(0, 0);
     if (typeof mounted === 'function') mounted();
