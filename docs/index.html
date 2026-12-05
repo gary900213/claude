@@ -21,8 +21,8 @@ figcaption { color:var(--fg2); font-size:.85rem; margin-top:4px; }
 table.data th, table.data td { padding:4px 10px; border-bottom:1px solid var(--line); text-align:right; white-space:nowrap; }
 </style></head><body><main>
 <h1>BTC 每日資金流與清算</h1>
-<div class="muted">更新時間：2026-12-04 20:49 UTC　·　全部使用免費公開資料</div>
-<div class="tiles"><div class="tile"><div class="lbl">紙上交易 v1 建議倉位</div><div class="val">空手</div><div class="sub">訊號日 2026-12-02　詳見 paper/</div></div><div class="tile"><div class="lbl">紙上交易 v2 建議倉位</div><div class="val">空手</div><div class="sub">訊號日 2026-12-02　詳見 paper_v2/</div></div><div class="tile"><div class="lbl">BTC 價格</div><div class="val">48,297</div><div class="sub">24h -8.05%</div></div><div class="tile"><div class="lbl">ETF 淨流入（最近交易日）</div><div class="val">+0.0M</div><div class="sub">2026-12-04　5 日合計 -1,263M</div></div><div class="tile"><div class="lbl">OKX 期貨持倉量</div><div class="val">$2.78B</div><div class="sub">24h -4.58%</div></div><div class="tile"><div class="lbl">資金費率（最新一期）</div><div class="val">0.0075%</div><div class="sub"></div></div><div class="tile"><div class="lbl">下方最大清算區（多單）</div><div class="val">46,633</div><div class="sub">約 $13.8M</div></div><div class="tile"><div class="lbl">上方最大清算區（空單）</div><div class="val">66,192</div><div class="sub">約 $7.2M</div></div></div>
+<div class="muted">更新時間：2026-12-05 07:43 UTC　·　全部使用免費公開資料</div>
+<div class="tiles"><div class="tile"><div class="lbl">紙上交易 v1 建議倉位</div><div class="val">空手</div><div class="sub">訊號日 2026-12-03　詳見 paper/</div></div><div class="tile"><div class="lbl">紙上交易 v2 建議倉位</div><div class="val">空手</div><div class="sub">訊號日 2026-12-03　詳見 paper_v2/</div></div><div class="tile"><div class="lbl">BTC 價格</div><div class="val">44,875</div><div class="sub">24h -11.29%</div></div><div class="tile"><div class="lbl">ETF 淨流入（最近交易日）</div><div class="val">-535.7M</div><div class="sub">2026-12-04　5 日合計 -1,799M</div></div><div class="tile"><div class="lbl">OKX 期貨持倉量</div><div class="val">$2.35B</div><div class="sub">24h -18.82%</div></div><div class="tile"><div class="lbl">資金費率（最新一期）</div><div class="val">-0.0012%</div><div class="sub"></div></div><div class="tile"><div class="lbl">下方最大清算區（多單）</div><div class="val">40,295</div><div class="sub">約 $11.0M</div></div><div class="tile"><div class="lbl">上方最大清算區（空單）</div><div class="val">66,165</div><div class="sub">約 $5.9M</div></div></div>
 <figure><img src="img/etf_flows.png" alt="BTC 現貨 ETF 每日淨流入與累計淨流入" loading="lazy"><figcaption>BTC 現貨 ETF 每日淨流入與累計淨流入</figcaption></figure><figure><img src="img/liq_heatmap.png" alt="預估清算熱力圖（近 14 天）" loading="lazy"><figcaption>預估清算熱力圖（近 14 天）</figcaption></figure><figure><img src="img/liq_map.png" alt="預估清算地圖（現價 ±12%）" loading="lazy"><figcaption>預估清算地圖（現價 ±12%）</figcaption></figure><figure><img src="img/derivatives.png" alt="價格、持倉量、資金費率、多空比（近 14 天）" loading="lazy"><figcaption>價格、持倉量、資金費率、多空比（近 14 天）</figcaption></figure><figure><img src="img/liquidations_daily.png" alt="OKX 每日實際清算量（每天累積，歷史會越來越長）" loading="lazy"><figcaption>OKX 每日實際清算量（每天累積，歷史會越來越長）</figcaption></figure>
 <h2>近期每日數據</h2><div class="scroll"><table class="dataframe data">
   <thead>
@@ -39,14 +39,24 @@ table.data th, table.data td { padding:4px 10px; border-bottom:1px solid var(--l
   </thead>
   <tbody>
     <tr>
+      <th>2026-12-05</th>
+      <td>44,875</td>
+      <td>2.35B</td>
+      <td>-0.0012%</td>
+      <td>2.56</td>
+      <td>—</td>
+      <td>—</td>
+      <td>—</td>
+    </tr>
+    <tr>
       <th>2026-12-04</th>
-      <td>48,297</td>
-      <td>2.78B</td>
+      <td>45,463</td>
+      <td>2.55B</td>
       <td>0.0058%</td>
-      <td>3.50</td>
-      <td>—</td>
-      <td>—</td>
-      <td>+0.0M</td>
+      <td>2.68</td>
+      <td>47.9M</td>
+      <td>12.1M</td>
+      <td>-535.7M</td>
     </tr>
     <tr>
       <th>2026-12-03</th>
@@ -166,16 +176,6 @@ table.data th, table.data td { padding:4px 10px; border-bottom:1px solid var(--l
       <td>2.19</td>
       <td>9.7M</td>
       <td>25.5M</td>
-      <td>—</td>
-    </tr>
-    <tr>
-      <th>2026-11-21</th>
-      <td>60,183</td>
-      <td>2.78B</td>
-      <td>-0.0035%</td>
-      <td>2.20</td>
-      <td>45.1M</td>
-      <td>55.0M</td>
       <td>—</td>
     </tr>
   </tbody>
