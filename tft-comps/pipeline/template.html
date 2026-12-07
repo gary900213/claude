@@ -121,6 +121,7 @@ h4{margin:6px 0 10px;font-size:18px}
 .r3 .rk{width:26px;height:26px;font-size:13px}.r3 .ic{border:2.5px solid #2b7fd0;border-radius:8px}
 .r3 .b{flex:1;display:grid;line-height:1.3}.r3 .b small{font-size:13px;color:var(--mute)}.r3 .mini{display:flex;gap:2px;margin-top:2px}
 .r3 .sc b{font-size:22px}
+.r3 .avg b{display:inline;font-size:14px;color:var(--ink)}
 @media(max-width:860px){.roles{grid-template-columns:minmax(0,1fr)}}
 .empty{color:var(--mute);padding:20px 0}
 @media(max-width:860px){header .wrap{grid-template-columns:minmax(0,1fr)}}
@@ -238,8 +239,8 @@ const V={
   ${c.common.length?`<p class="lbl">常用單件（可替代）</p><div class="common">${itsmall(c.common,30)}</div><div class="aug">${c.common.map(a=>esc(iname(a))).join('、')}</div>`:''}
   ${c.academy.length?`<p class="lbl">TFT Academy 建議</p>${c.academy.map(b=>`<div class="build"><span class="its">${itsmall(b.i,30)}</span><span>${b.i.map(a=>esc(iname(a))).join('・')}</span><span class="meta">${esc(b.from)}</span></div>`).join('')}`:''}</article>`},
  mid:{intro:`<h4>3 費卡強度排名</h4>
-  <p class="sub">以 2 星計算（第三階段後段到第四階段的目標星級）。分數＝數值（含技能）60%＋MetaTFT 白金以上 ${M.mt} 版的平均名次 40%，依職能分開比較：主坦看坦度為主，AP、AD 主C看輸出為主。</p>
-  <div class="roles">${[['tank','主坦'],['ap','AP 主C'],['ad','AD 主C']].map(([g,t])=>`<section><h4>${t}</h4>${D.threes.filter(x=>x.g===g).map((x,i)=>`<div class="r3"><span class="rk">${i+1}</span>${ic(x.a,44)}<div class="b"><b>${esc(x.n)}</b><small>${x.traits.map(esc).join('・')}</small><small>${g==='tank'?'坦度 '+x.tank.toLocaleString():'秒傷 '+x.dps}・均 ${x.avg??'—'}</small><span class="mini">${itsmall(x.items,20)}</span></div><div class="sc"><b>${x.score}</b><small>分數</small></div></div>`).join('')}</section>`).join('')}</div>
+  <p class="sub">以 2 星計算（第三階段後段到第四階段的目標星級）。分數＝數值（含技能）60%＋平均名次 40%。平均名次是 MetaTFT 白金以上 ${M.mt} 版最近 3 天，場上有這隻英雄的對局最後的平均名次（越低越好，4.5 是平均），依職能分開比較：主坦看坦度為主，AP、AD 主C看輸出為主。</p>
+  <div class="roles">${[['tank','主坦'],['ap','AP 主C'],['ad','AD 主C']].map(([g,t])=>`<section><h4>${t}</h4>${D.threes.filter(x=>x.g===g).map((x,i)=>`<div class="r3"><span class="rk">${i+1}</span>${ic(x.a,44)}<div class="b"><b>${esc(x.n)}</b><small>${x.traits.map(esc).join('・')}</small><small>${g==='tank'?'坦度 '+x.tank.toLocaleString():'秒傷 '+x.dps}</small><small class="avg">平均名次 <b>${x.avg??'—'}</b>（${x.games?Math.round(x.games/1000)+'k 場':'—'}）</small><span class="mini">${itsmall(x.items,20)}</span></div><div class="sc"><b>${x.score}</b><small>分數</small></div></div>`).join('')}</section>`).join('')}</div>
   <h4 style="margin-top:28px">第三階段過渡陣容強度排名</h4>
   <p class="sub">由 TFT Academy 每套陣容推算：取最終陣容裡 3 費以下的卡，不足 6 隻用開局補，代表第三階段 6 級時場上的樣子。星級以 1、2 費 2 星、3 費 1 星計算，評分方式同二階段（數值含技能 50%、羈絆 35%、採用 15%）。</p>`,
   rows:D.stage3.map((o,i)=>({...o,rank:i+1,tier:o.comps[0].t,lv:''})),card:c=>boardCard(c)},
