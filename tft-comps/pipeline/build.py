@@ -229,11 +229,17 @@ for r in mt_units['results']:
     a, n = avgp(r['places'])
     if a: unitStats[r['unit']] = (a, n)
 
-def power2(a):
-    """2-star base stats: effective HP x damage per second (ability not included)."""
+def stage2_star(a):
+    """Realistic star level in stage 2: 1-cost units are usually 2-star, 2/3-cost usually 1-star."""
+    return 2 if cost(a) <= 1 else 1
+
+def power2(a, star=None):
+    """Base stats at the given star level (default: stage-2 realistic): effective HP x DPS, ability not included."""
+    star = star or stage2_star(a)
     st = uobj(a).get('stats') or {}
-    hp = (st.get('hp') or 0) * 1.8
-    dmg = (st.get('damageByStar') or [0, st.get('damage') or 0])[1] or 0
+    hp = (st.get('hp') or 0) * (1.8 ** (star - 1))
+    dbs = st.get('damageByStar') or [st.get('damage') or 0] * 4
+    dmg = dbs[min(star, len(dbs)) - 1] or 0
     asp = st.get('attackSpeed') or 0
     res = ((st.get('armor') or 0) + (st.get('magicResist') or 0)) / 2
     return hp * (1 + res / 100), dmg * asp * (1 + (st.get('critChance') or 0) * ((st.get('critMultiplier') or 1.4) - 1))
@@ -271,6 +277,7 @@ for o in openers:
     tank = sum(power2(a)[0] for a in apis); dps = sum(power2(a)[1] for a in apis)
     o['raw_stat'] = (tank * dps) ** 0.5
     o['tank'] = round(tank); o['dps'] = round(dps)
+    o['ones'] = sum(1 for a in apis if cost(a) <= 1)
     act = [t for t in o['traits'] if t.get('bp') and not t['unique'] and t.get('avg')]
     o['raw_trait'] = sum((4.5 - t['avg']) + 0.25 * t['tier'] for t in act)
     o['raw_use'] = len(o['comps'])
@@ -293,7 +300,30 @@ maxp = max(((t * d) ** 0.5 for t, d in pw.values()), default=1)
 out['earlyUnits'] = [dict(a=a, n=un(a), c=cost(a), k=k, hold=holders[a],
     traits=[tr(t) for t in uobj(a).get('traitApiNames') or []],
     p=round(100 * (pw[a][0] * pw[a][1]) ** 0.5 / maxp)) for a, k in freq.most_common(16)]
+for u in out['earlyUnits']: u['s'] = stage2_star(u['a'])
 out['earlyTotal'] = len(ac)
+# 1-cost anchors for stage 2
+ones = [a for a, u in UNITS.items() if a.startswith('DA_') and u.get('cost') == 1 and u.get('traitApiNames')]
+low = [a for a, u in UNITS.items() if a.startswith('DA_') and u.get('cost') in (1, 2) and u.get('traitApiNames')]
+inop = Counter()
+for o in openers:
+    for u in o['units']: inop[u['a']] += 1
+anc = []
+for a in ones:
+    t, d = power2(a, 2); tr_ = set(uobj(a)['traitApiNames'])
+    partners = [b for b in low if b != a and tr_ & set(uobj(b)['traitApiNames'])]
+    st = uobj(a).get('stats') or {}
+    anc.append(dict(a=a, n=un(a), c=1, traits=[tr(x) for x in uobj(a)['traitApiNames']], raw_p=(t * d) ** 0.5,
+        tank=round(t), dps=round(d), rng=st.get('range'), role=(uobj(a).get('role') or '').replace('DA_Role_', ''),
+        op=inop[a], acuse=freq[a], partners=[un(b) for b in partners], raw_v=len(partners)))
+for key in ('raw_p', 'raw_v', 'op'):
+    v = [x[key] for x in anc]; lo, hi = min(v), max(v)
+    for x in anc: x['s_' + key.replace('raw_', '')] = round(100 * (x[key] - lo) / (hi - lo)) if hi > lo else 50
+for x in anc:
+    x['score'] = round(0.5 * x['s_p'] + 0.25 * x['s_op'] + 0.25 * x['s_v'])
+    x.pop('raw_p'); x.pop('raw_v')
+anc.sort(key=lambda x: -x['score'])
+out['anchors'] = anc
 out['items'] = ITEMN
 
 # ---------------- icons -> sprite

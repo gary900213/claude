@@ -113,6 +113,7 @@ h4{margin:6px 0 10px;font-size:18px}
 .trs .on{background:var(--ink);color:var(--bg);font-weight:700}.trs .on small{font-weight:400;margin-left:4px;opacity:.75;font-size:12px}
 .trs .off{border:1px dashed var(--line);color:var(--mute)}
 .rank small{display:block}
+.anc{margin-bottom:8px}.anc .hd{align-items:center}.anc .hd .ic{border-radius:10px}
 .empty{color:var(--mute);padding:20px 0}
 @media(max-width:860px){header .wrap{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){nav.tabs{flex-wrap:nowrap;overflow-x:auto}nav.tabs button{flex:none}table{font-size:13px}th,td{padding:6px 4px}.stamp{grid-template-columns:6em minmax(0,1fr)}.stamp em{grid-column:2;justify-self:start}.hide-s{display:none}}
@@ -220,21 +221,26 @@ const V={
   ${c.builds.length?`<p class="lbl">MetaTFT 實戰三件套</p>${c.builds.map(b=>`<div class="build"><span class="its">${itsmall(b.i,30)}</span><span>${b.i.map(a=>esc(iname(a))).join('・')}</span><span class="meta">均 ${f2(b.avg)}・${b.games.toLocaleString()} 場</span></div>`).join('')}`:''}
   ${c.common.length?`<p class="lbl">常用單件（可替代）</p><div class="common">${itsmall(c.common,30)}</div><div class="aug">${c.common.map(a=>esc(iname(a))).join('、')}</div>`:''}
   ${c.academy.length?`<p class="lbl">TFT Academy 建議</p>${c.academy.map(b=>`<div class="build"><span class="its">${itsmall(b.i,30)}</span><span>${b.i.map(a=>esc(iname(a))).join('・')}</span><span class="meta">${esc(b.from)}</span></div>`).join('')}`:''}</article>`},
- early:{intro:`<h4>前期過渡陣容強度排名</h4>
+ early:{intro:`<h4>第二階段 1 費支點排行</h4>
+  <p class="sub">第二階段最容易升到 2 星的是 1 費卡，先找到強的 1 費支點，再往上接羈絆最有彈性。分數＝2 星數值 50%＋出現在幾組開局 25%＋能和幾隻 1、2 費卡連成羈絆 25%。</p>
+  <div class="grid anc">${D.anchors.map((x,i)=>`<article class="card"><div class="hd"><span class="rk">${i+1}</span>${ic(x.a,52)}<div style="flex:1"><h3>${esc(x.n)} <span class="en">${x.traits.map(esc).join('・')}</span></h3></div><div class="sc"><b>${x.score}</b><small>支點分數</small></div></div>
+  <div class="bars">${[['數值',x.s_p],['開局',x.s_op],['泛用',x.s_v]].map(([k,v])=>`<div><span>${k}</span><i><s style="width:${v}%"></s></i><em>${v}</em></div>`).join('')}</div>
+  <div class="aug">${x.rng<=1?'近戰':'遠程 '+x.rng+' 格'}・出現在 ${x.op} 組開局・可搭：${x.partners.slice(0,8).map(esc).join('、')}${x.partners.length>8?` 等 ${x.partners.length} 隻`:''}</div></article>`).join('')}</div>
+  <h4 style="margin-top:28px">前期過渡陣容強度排名</h4>
   <p class="sub">把 TFT Academy ${D.earlyTotal} 套陣容建議的開局（第二階段的 4 隻旗子）分組後評分，滿分 100：</p>
-  <ul class="how"><li><b>旗子強度 50%</b>：4 隻旗子 2 星時的基礎數值，坦度（生命×雙抗）與輸出（攻擊×攻速）取幾何平均，不含技能。</li>
+  <ul class="how"><li><b>旗子強度 50%</b>：依第二階段實際星級計算，1 費卡算 2 星、2 費和 3 費卡算 1 星；坦度（生命×雙抗）與輸出（攻擊×攻速）取幾何平均，不含技能。</li>
   <li><b>羈絆勝率 35%</b>：開局湊出的羈絆，在 MetaTFT 白金以上 ${M.mt} 版的平均名次；名次越前、門檻越高分數越高。這是終局陣容的統計，用來反映羈絆本身的強度，不是第二階段當下的勝率。</li>
   <li><b>專家採用 15%</b>：有幾套 Academy 陣容用這組開局。</li></ul>
   <p class="warn">這是估算指標。真正的「第二階段對戰勝率」只有 MetaTFT 付費 App 才有，這裡沒有使用。</p>`,
-  rows:D.openers.map((o,i)=>({...o,rank:i+1,tier:o.comps[0].t,lv:''})),card:c=>`<article class="card">
+  rows:D.openers.map((o,i)=>({...o,rank:i+1,tier:o.comps[0].t,lv:'',units:o.units.map(u=>({...u,s:u.c<=1?2:1}))})),card:c=>`<article class="card">
   <div class="hd"><span class="rk">${c.rank}</span><div class="sc"><b>${c.score}</b><small>強度分數</small></div>
   <div class="bars">${[['旗子',c.s_stat],['羈絆',c.s_trait],['採用',c.s_use]].map(([k,v])=>`<div><span>${k}</span><i><s style="width:${v}%"></s></i><em>${v}</em></div>`).join('')}</div></div>
-  ${units(c.units)}
+  <div class="tags"><span>1 費支點 ${c.ones} 隻</span></div>${units(c.units)}
   <div class="trs">${c.traits.filter(t=>!t.unique).map(t=>t.bp?`<span class="on" title="${t.avg?`終局平均名次 ${t.avg}`:''}">${esc(t.n)} ${t.cnt}${t.avg?`<small>均${t.avg}</small>`:''}</span>`:`<span class="off">${esc(t.n)} ${t.cnt}/${t.next}</span>`).join('')}</div>
   ${c.tip?`<p class="tip">${esc(c.tip)}</p>`:''}<div class="lbl">可接的後期陣容</div>
   <div class="uses">${c.comps.map(x=>`<span>${TIER(x.t)}${esc(x.n)}（${esc(x.main)}）</span>`).join('')}</div></article>`,
-  after:()=>`<h4 style="margin-top:28px">第二階段最常用的旗子</h4><p class="sub">數字是有幾套陣容拿它當過渡；「拿裝」是常被指定先拿裝備撐場的次數；「數值」是 2 星基礎數值的相對強度（最強＝100）。</p>
-  <div class="rank">${D.earlyUnits.map(u=>`<div class="${cc(u.c)}">${ic(u.a,40)}<span><b>${esc(u.n)}</b><small>${u.c} 費・${u.k} 套${u.hold?`・拿裝${u.hold}`:''}・數值${u.p}</small><small>${u.traits.map(esc).join('・')}</small></span></div>`).join('')}</div>`}
+  after:()=>`<h4 style="margin-top:28px">第二階段最常用的旗子</h4><p class="sub">數字是有幾套陣容拿它當過渡；「拿裝」是常被指定先拿裝備撐場的次數；「數值」是第二階段實際星級（1 費 2 星、其他 1 星）的基礎數值相對強度（最強＝100）。</p>
+  <div class="rank">${D.earlyUnits.map(u=>`<div class="${cc(u.c)}">${ic(u.a,40)}<span><b>${esc(u.n)}</b><small>${u.c} 費・${u.k} 套${u.hold?`・拿裝${u.hold}`:''}・${u.s} 星數值${u.p}</small><small>${u.traits.map(esc).join('・')}</small></span></div>`).join('')}</div>`}
 };
 let cur='metatft';
 const fill=()=>{const v=V[cur];
