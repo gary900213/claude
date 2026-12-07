@@ -50,6 +50,7 @@ nav.tabs button,.f button{font:inherit;font-size:15px;min-height:44px;padding:0 
 nav.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--cy);outline-offset:2px}
 .f{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 16px}
+.f[hidden]{display:none}
 .f input,.f select{font:inherit;font-size:16px;min-height:44px;padding:0 12px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink)}
 .f input{width:min(100%,260px)}
 .f .n{color:var(--mute);font-size:14px;margin-left:auto}
@@ -124,6 +125,22 @@ h4{margin:6px 0 10px;font-size:18px}
 .r3 .sc b{font-size:22px}
 .r3 .avg b{display:inline;font-size:14px;color:var(--ink)}
 @media(max-width:860px){.roles{grid-template-columns:minmax(0,1fr)}}
+.picker{display:grid;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+.slots{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.slot{display:inline-flex;align-items:center;gap:8px;min-height:56px;padding:6px 12px 6px 6px;border-radius:12px;border:2px solid var(--mag);background:var(--bg);color:var(--ink);font:inherit;font-weight:700;cursor:pointer}
+.slot.empty{border:2px dashed var(--line);color:var(--mute);font-weight:400;padding:0 18px;cursor:default}
+.clr{font:inherit;min-height:44px;padding:0 14px;border-radius:22px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+.cps{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,120px),1fr));gap:6px}
+.cp{display:flex;align-items:center;gap:6px;min-height:48px;padding:4px 8px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;font-size:14px;cursor:pointer;text-align:left}
+.cp:hover:not(:disabled){border-color:var(--ink)}.cp:disabled{opacity:.45;cursor:not-allowed}
+.made{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin:0 0 12px}.made .it{display:inline-flex;align-items:center;gap:5px;font-weight:500}.made small{color:var(--mute);font-size:13px;margin-left:2px}
+.pk{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,380px),1fr));gap:8px}
+.pr{display:flex;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 10px}
+.pr .rk{width:28px;height:28px;font-size:13px}.pr .ic{border:2.5px solid var(--cc);border-radius:8px}
+.pr .b{flex:1;display:grid;gap:2px}.pr .b b{display:flex;gap:6px;align-items:center;font-size:15px}.pr .b small{font-size:13px;color:var(--mute)}
+.pr .mini{display:flex;gap:2px}
+.itab td{padding:6px 8px}.itab .it{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.usr{display:flex;gap:8px}.usr span{display:inline-flex;align-items:center;gap:3px}.usr small{font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums}
 .empty{color:var(--mute);padding:20px 0}
 @media(max-width:860px){header .wrap{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){nav.tabs{flex-wrap:nowrap;overflow-x:auto}nav.tabs button{flex:none}table{font-size:13px}th,td{padding:6px 4px}.stamp{grid-template-columns:6em minmax(0,1fr)}.stamp em{grid-column:2;justify-self:start}.hide-s{display:none}}
@@ -153,12 +170,13 @@ h4{margin:6px 0 10px;font-size:18px}
 <button role="tab" data-k="academy">TFT Academy 專家榜</button>
 <button role="tab" data-k="tactics">tactics.tools 鑽石以上</button>
 <button role="tab" data-k="items">主C出裝</button>
+<button role="tab" data-k="gear">裝備分析</button>
 <button role="tab" data-k="early">二階段過渡</button>
 <button role="tab" data-k="mid">三階段過渡</button>
 </nav>
 <section class="band" style="padding-top:20px"><div class="wrap">
 <div id="intro"></div>
-<div class="f">
+<div class="f" id="filters">
 <input id="q" type="search" placeholder="搜尋英雄、特性或裝備" aria-label="搜尋">
 <select id="tier" aria-label="階級"><option value="">全部階級</option></select>
 <select id="lv" aria-label="玩法"><option value="">全部玩法</option></select>
@@ -212,7 +230,35 @@ const units=l=>`<div class="units">${l.map(chip).join('')}</div>`;
 const itemRows=list=>list.length?`<div class="items">${list.map(x=>`<div class="ir"><span class="who ${cc(x.c)}">${ic(x.a,28)}${esc(x.n)}</span><span class="its2">${x.i.map(i=>IT(i,24)).join('')}</span></div>`).join('')}</div>`:'';
 const stats=c=>`<div class="stats"><div><b>${f2(c.place)}</b><small>平均名次</small></div><div><b>${c.top4}%</b><small>前四率</small></div><div><b>${c.win}%</b><small>吃雞率</small></div><div><b>${c.pick!=null?c.pick:c.games.toLocaleString()}</b><small>${c.pick!=null?'每局出現':'場次'}</small></div></div>`;
 const hay=c=>[c.zh,c.en,c.main,c.n,c.tip,...(c.units||[]).flatMap(u=>[u.n,...(u.i||[]).map(iname)]),...(c.carries||[]).flatMap(x=>[x.n,...x.i.map(iname)]),...(c.augs||[]),...(c.common||[]).map(iname),...(c.builds||[]).flatMap(b=>b.i.map(iname)),...(c.comps||[]).flatMap(x=>[x.n,x.main])].filter(Boolean).join(' ').toLowerCase();
-let COST=3;
+let COST=3,PICK=[],IKIND='craft';
+const TS={S:5,A:4,B:3,C:2,D:1,X:0};
+const needOf=c=>{const m={};c.i.forEach(a=>(D.recipes[a]||[]).forEach(x=>m[x]=(m[x]||0)+1));return m};
+const cnt=l=>l.reduce((m,x)=>(m[x]=(m[x]||0)+1,m),{});
+const canMake=(a,ch)=>{const r=D.recipes[a];if(!r)return false;const m=cnt(ch);for(const x of r){if(!m[x])return false;m[x]--}return true};
+const pairItems=ch=>{const out=[];for(let i=0;i<ch.length;i++)for(let j=i+1;j<ch.length;j++){const a=Object.keys(D.recipes).find(k=>{const r=D.recipes[k];return (r[0]===ch[i]&&r[1]===ch[j])||(r[0]===ch[j]&&r[1]===ch[i])});if(a&&!out.includes(a))out.push(a)}return out};
+const rankPick=ch=>{const m=cnt(ch);return D.pickComps.map(c=>{const nd=needOf(c);let hit=0;for(const k in m)hit+=Math.min(m[k],nd[k]||0);
+ const craft=[...new Set(c.i.filter(a=>canMake(a,ch)))];
+ const sc=hit*10+craft.length*8+(TS[c.t]||0)*1.5+(c.place?(4.6-c.place)*6:0);return {...c,hit,craft,sc}}).filter(c=>c.hit>0).sort((a,b)=>b.sc-a.sc).slice(0,12)};
+const ist=a=>D.itemStats.find(x=>x.a===a);
+const gearView=()=>{const res=PICK.length?rankPick(PICK):[];const made=pairItems(PICK);
+ const KN={craft:'合成裝備',artifact:'神器',radiant:'光明裝備',emblem:'紋章'};
+ const rows=D.itemStats.filter(x=>x.k===IKIND);
+ return `<h4>開局 3 個散件，走哪個陣容？</h4>
+ <p class="sub">點下方散件選 3 個（可重複），會列出能合成的裝備，以及最用得到這些散件的陣容。陣容資料取自 TFT Academy 每套陣容的建議裝備和 MetaTFT 各陣容主C的實戰三件套；排序依序看用到幾個散件、能直接合出幾件該陣容的核心裝，再參考陣容階級與平均名次。</p>
+ <div class="picker"><div class="slots">${[0,1,2].map(i=>PICK[i]?`<button type="button" class="slot" data-i="${i}" title="移除">${ic(PICK[i],44)}<span>${esc(iname(PICK[i]))}</span></button>`:`<span class="slot empty">散件 ${i+1}</span>`).join('')}
+ ${PICK.length?'<button type="button" class="clr">清除</button>':''}</div>
+ <div class="cps">${D.components.map(a=>`<button type="button" class="cp" data-a="${a}" ${PICK.length>=3?'disabled':''}>${ic(a,36)}<span>${esc(iname(a))}</span></button>`).join('')}</div></div>
+ ${PICK.length?`<div class="made"><b>可合成：</b>${made.length?made.map(a=>{const x=ist(a);return `<span class="it">${ic(a,28)}${esc(iname(a))}${x?`<small>均 ${x.place}</small>`:''}</span>`}).join(''):'<span class="aug">選 2 個以上散件會列出可合成的裝備</span>'}</div>
+ <div class="pk">${res.length?res.map((c,i)=>`<div class="pr"><span class="rk">${i+1}</span>${c.ma?`<span class="${cc(D.threes.find(x=>x.a===c.ma)?.c||4)}">${ic(c.ma,40)}</span>`:''}<div class="b"><b>${TIER(c.t)} ${esc(c.n)}</b><small>${esc(c.src)}・主C ${esc(c.main)}${c.place?`・均 ${c.place}`:''}・用到 ${c.hit}/${PICK.length} 個散件${c.craft.length?`・可直接合：${c.craft.map(a=>esc(iname(a))).join('、')}`:''}</small><span class="mini">${itsmall([...new Set(c.i)].slice(0,6),22)}</span></div></div>`).join(''):'<p class="empty">沒有陣容用得到這些散件。</p>'}</div>`:'<p class="empty">先選散件，例如「暴風之劍＋拳套＋反曲弓」。</p>'}
+ <h4 style="margin-top:30px">前期先合的裝備（專家建議）</h4>
+ <p class="sub">TFT Academy ${D.earlyTotal} 套陣容在第二階段開局時指定先合的裝備，次數越多代表越適合前期直接合成撐血量；「均」是 tactics.tools 鑽石以上的終局平均名次。</p>
+ <div class="rank">${D.earlySlams.map(x=>`<div>${ic(x.a,40)}<span><b>${esc(iname(x.a))}</b><small>${x.k} 套${x.place?`・均 ${x.place}`:''}</small><small>${x.r.map(a=>esc(iname(a))).join('＋')}</small></span></div>`).join('')}</div>
+ <h4 style="margin-top:30px">裝備強度榜（tactics.tools 鑽石以上 ${M.tt} 版）</h4>
+ <p class="sub">共 ${Number(M.ttItemEntries).toLocaleString()} 筆玩家陣容。依平均名次排序；「每局」是平均每 8 名玩家帶幾件；「最強持有者」是帶這件裝後名次進步最多的英雄（數字是名次變化，負的越多越好）。樣本仍小，差 0.05 以內可視為同級。</p>
+ <div class="f">${Object.entries(KN).map(([k,t])=>`<button type="button" class="ik cbtn" data-k="${k}" aria-pressed="${IKIND===k}">${t}</button>`).join('')}</div>
+ <div class="scroll"><table class="itab"><thead><tr><th>#</th><th>裝備</th><th class="hide-s">合成</th><th class="num">平均名次</th><th class="num">前四</th><th class="num">吃雞</th><th class="num">每局</th><th>最強持有者</th></tr></thead><tbody>
+ ${rows.map((x,i)=>`<tr><td class="num">${i+1}</td><td><span class="it">${ic(x.a,28)}${esc(iname(x.a))}</span></td><td class="hide-s">${x.r.length?itsmall(x.r,22):''}</td><td class="num"><b>${x.place.toFixed(2)}</b></td><td class="num">${x.top4.toFixed(1)}%</td><td class="num">${x.win.toFixed(1)}%</td><td class="num">${x.pr}</td><td><span class="usr">${x.users.map(u=>`<span title="${esc(u.n)}">${ic(u.a,24)}<small>${u.d>0?'+':''}${u.d}</small></span>`).join('')}</span></td></tr>`).join('')}
+ </tbody></table></div>`};
 const boardCard=(c,ones)=>`<article class="card">
   <div class="hd"><span class="rk">${c.rank}</span><div class="sc"><b>${c.score}</b><small>強度分數</small></div>
   <div class="bars">${[['旗子',c.s_stat],['羈絆',c.s_trait],['採用',c.s_use]].map(([k,v])=>`<div><span>${k}</span><i><s style="width:${v}%"></s></i><em>${v}</em></div>`).join('')}</div></div>
@@ -240,9 +286,9 @@ const V={
   ${c.builds.length?`<p class="lbl">MetaTFT 實戰三件套</p>${c.builds.map(b=>`<div class="build"><span class="its">${itsmall(b.i,30)}</span><span>${b.i.map(a=>esc(iname(a))).join('・')}</span><span class="meta">均 ${f2(b.avg)}・${b.games.toLocaleString()} 場</span></div>`).join('')}`:''}
   ${c.common.length?`<p class="lbl">常用單件（可替代）</p><div class="common">${itsmall(c.common,30)}</div><div class="aug">${c.common.map(a=>esc(iname(a))).join('、')}</div>`:''}
   ${c.academy.length?`<p class="lbl">TFT Academy 建議</p>${c.academy.map(b=>`<div class="build"><span class="its">${itsmall(b.i,30)}</span><span>${b.i.map(a=>esc(iname(a))).join('・')}</span><span class="meta">${esc(b.from)}</span></div>`).join('')}`:''}</article>`},
- mid:{intro:()=>`<h4>3 費、4 費卡強度排名</h4>
-  <p class="sub">以 2 星計算（3 費是第三階段後段到第四階段的目標，4 費是速 8 之後的目標）。分數＝數值（含技能）60%＋平均名次 40%，同費用、同職能之間比較。平均名次是 MetaTFT 白金以上 ${M.mt} 版最近 3 天，場上有這隻英雄的對局最後的平均名次（越低越好，4.5 是平均）。主坦看坦度為主，AP、AD 主C看輸出為主。</p>
-  <div class="f" role="group" aria-label="費用"><button type="button" class="cbtn" data-c="3" aria-pressed="${COST===3}">3 費卡</button><button type="button" class="cbtn" data-c="4" aria-pressed="${COST===4}">4 費卡</button></div>
+ gear:{intro:gearView,rows:[],card:()=>'',nofilter:true},
+ mid:{intro:()=>`<h4>3 費卡強度排名</h4>
+  <p class="sub">以 2 星計算（第三階段後段到第四階段的目標星級）。分數＝數值（含技能）60%＋平均名次 40%，同職能之間比較。平均名次是 MetaTFT 白金以上 ${M.mt} 版最近 3 天，場上有這隻英雄的對局最後的平均名次（越低越好，4.5 是平均）。主坦看坦度為主，AP、AD 主C看輸出為主。</p>
   <div class="roles">${[['tank','主坦'],['ap','AP 主C'],['ad','AD 主C']].map(([g,t])=>{const xs=D.threes.filter(x=>x.g===g&&x.c===COST);return `<section><h4>${t}</h4>${xs.length?xs.map((x,i)=>`<div class="r3"><span class="rk">${i+1}</span><span class="${cc(x.c)}">${ic(x.a,44)}</span><div class="b"><b>${esc(x.n)}</b><small>${x.traits.map(esc).join('・')}</small><small>${g==='tank'?'坦度 '+x.tank.toLocaleString():'秒傷 '+x.dps}</small><small class="avg">平均名次 <b>${x.avg??'—'}</b>（${x.games?Math.round(x.games/1000)+'k 場':'—'}）</small><span class="mini">${itsmall(x.items,20)}</span></div><div class="sc"><b>${x.score}</b><small>分數</small></div></div>`).join(''):'<p class="empty">這個費用沒有此職能的英雄。</p>'}</section>`}).join('')}</div>
   <h4 style="margin-top:28px">第三階段過渡陣容強度排名</h4>
   <p class="sub">由 TFT Academy 每套陣容推算：取最終陣容裡 3 費以下的卡，不足 6 隻用開局補，代表第三階段 6 級時場上的樣子。星級以 1、2 費 2 星、3 費 1 星計算，評分方式同二階段（數值含技能 50%、羈絆 35%、採用 15%）。</p>`,
@@ -275,7 +321,7 @@ const fill=()=>{const v=V[cur];
  $('#tier').innerHTML='<option value="">全部階級</option>'+ts.map(t=>`<option value="${t}">${t==='X'?'特殊':t+' 階'}</option>`).join('');
  $('#tier').hidden=!ts.length||['items','early','mid'].includes(cur);$('#lv').hidden=!ls.length;
  $('#lv').innerHTML='<option value="">全部玩法</option>'+ls.map(t=>`<option>${esc(t)}</option>`).join('');
- $('#intro').innerHTML=typeof v.intro==='function'?v.intro():v.intro;render()};
+ $('#intro').innerHTML=typeof v.intro==='function'?v.intro():v.intro;$('#filters').hidden=!!v.nofilter;render()};
 const render=()=>{const v=V[cur],q=$('#q').value.trim().toLowerCase(),t=$('#tier').value,l=$('#lv').value;
  const rows=v.rows.filter(c=>(!t||c.tier===t)&&(!l||c.lv===l)&&(!q||hay(c).includes(q)));
  $('#list').innerHTML=rows.length?rows.map(v.card).join(''):'<p class="empty">沒有符合條件的陣容。</p>';
@@ -284,7 +330,9 @@ const go=k=>{if(!V[k])k='metatft';cur=k;document.querySelectorAll('#tabs button'
 $('#tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b){location.hash=b.dataset.k}});
 addEventListener('hashchange',()=>go(location.hash.slice(1)));
 ['#q','#tier','#lv'].forEach(s=>$(s).addEventListener('input',render));
-$('#intro').addEventListener('click',e=>{const b=e.target.closest('.cbtn');if(b){COST=+b.dataset.c;fill()}});
+$('#intro').addEventListener('click',e=>{const b=e.target.closest('.cbtn');if(b&&b.dataset.c){COST=+b.dataset.c;fill();return}
+ const cp=e.target.closest('.cp'),sl=e.target.closest('.slot[data-i]'),ik=e.target.closest('.ik');
+ if(cp&&PICK.length<3){PICK.push(cp.dataset.a);fill()}else if(sl){PICK.splice(+sl.dataset.i,1);fill()}else if(e.target.closest('.clr')){PICK=[];fill()}else if(ik){IKIND=ik.dataset.k;fill()}});
 go(location.hash.slice(1));
 
 const s=$('#prism');

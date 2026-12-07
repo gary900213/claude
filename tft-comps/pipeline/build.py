@@ -405,7 +405,7 @@ def role_group(a):
     d, _ = ability(a, 2)
     desc = U.get(a + '_desc', '')
     return 'ap' if desc.count('colormagic') >= desc.count('colorphysical') else 'ad'
-threes = [a for a, u in UNITS.items() if a.startswith('DA_') and u.get('cost') in (3, 4) and u.get('traitApiNames') and a in U]
+threes = [a for a, u in UNITS.items() if a.startswith('DA_') and u.get('cost') == 3 and u.get('traitApiNames') and a in U]
 tc3 = []
 for a in threes:
     t, d = power2(a, 2); t1, d1 = power2(a, 1)
@@ -417,7 +417,7 @@ for a in threes:
     tc3.append(dict(a=a, n=un(a), c=cost(a), g=grp, traits=[tr(x) for x in uobj(a)['traitApiNames']], raw=raw,
         tank=round(t), dps=round(d), avg=round(up[0], 2) if up[0] else None, games=up[1],
         ab=round(ability(a, 2)[0] or ability(a, 2)[1]), items=[it(x['itemName']) for x in ui.get('items', []) if 'Component' not in x['itemName']][:3]))
-for cst, grp in [(c_, g_) for c_ in (3, 4) for g_ in ('tank', 'ap', 'ad')]:
+for cst, grp in [(c_, g_) for c_ in (3,) for g_ in ('tank', 'ap', 'ad')]:
     xs = [x for x in tc3 if x['g'] == grp and x['c'] == cst]
     if not xs: continue
     lo, hi = min(x['raw'] for x in xs), max(x['raw'] for x in xs)
@@ -429,6 +429,53 @@ for cst, grp in [(c_, g_) for c_ in (3, 4) for g_ in ('tank', 'ap', 'ad')]:
 for x in tc3: x.pop('raw')
 tc3.sort(key=lambda x: -x['score'])
 out['threes'] = tc3
+# ---- item analysis: tactics.tools Diamond+ stats, expert early slams, component -> comp lookup
+try:
+    tts = rj('tt_stats.json')
+except Exception:
+    tts = json.loads(re.search(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', rd('tt_items.html'), re.S).group(1))['props']['pageProps']['statsData']
+IT = {i['apiName']: i for i in en['items'] if i.get('apiName')}
+STD = ['DA_Component_BFSword', 'DA_Component_RecurveBow', 'DA_Component_NeedlesslyLargeRod', 'DA_Component_TearOfTheGoddess',
+       'DA_Component_ChainVest', 'DA_Component_NegatronCloak', 'DA_Component_GiantsBelt', 'DA_Component_SparringGloves']
+def recipe(a):
+    c = (IT.get(a) or {}).get('composition') or []
+    return c if len(c) == 2 and all(x in STD for x in c) else None
+tot = tts['totalEntries']
+rows_i = []
+for x in tts['items']:
+    a = x['itemId']; r = recipe(a)
+    tags = ' '.join((IT.get(a) or {}).get('tags') or [])
+    kind = 'craft' if r else ('emblem' if a.endswith('_Emblem') else ('radiant' if 'Radiant' in a or 'Radiant' in tags else ('artifact' if 'Artifact' in a or 'Ornn' in tags else 'other')))
+    if kind == 'other' or x['count'] < 150: continue
+    rows_i.append(dict(a=it(a), k=kind, r=[it(c) for c in r] if r else [], games=x['count'], pr=round(x['count'] * 8 / tot, 2),
+        place=x['place'], top4=x['top4'], win=x['won'], adj=round(x.get('adjDelta') or 0, 2),
+        users=[{'a': u[0], 'n': un(u[0]), 'c': cost(u[0]), 'd': round(u[1], 2)} for u in (x.get('topUsers') or [])[:3]]))
+rows_i.sort(key=lambda x: x['place'])
+out['itemStats'] = rows_i
+out['meta']['ttItemEntries'] = tot
+# expert early slams (items placed on stage-2 boards in TFT Academy guides)
+slam = Counter(); slamBy = defaultdict(list)
+for g in ac:
+    for u in g['earlyComp']:
+        for x in u['items']:
+            slam[x] += 1
+            if g['title'] not in slamBy[x]: slamBy[x].append(g['title'])
+ist = {x['itemId']: x for x in tts['items']}
+out['earlySlams'] = [dict(a=it(a), k=k, r=[it(c) for c in (recipe(a) or [])], comps=slamBy[a][:6],
+    place=(ist.get(a) or {}).get('place')) for a, k in slam.most_common(14)]
+# comps with their item needs, for the 3-component picker
+pick = []
+for g in ac:
+    its = [x for u in g['finalComp'] for x in u['items'] if recipe(x)]
+    if its: pick.append(dict(src='Academy', t=g['tier'], n=g['title'], main=un(g['mainChampion']['apiName']),
+        ma=g['mainChampion']['apiName'], i=[it(x) for x in its]))
+for c in mt:
+    its = [x for cr in c['carries'] for x in cr['i'] if recipe(x)]
+    if its: pick.append(dict(src='MetaTFT', t=c['tier'], n=c['zh'], main=un(c['main'][0]) if c['main'] else '',
+        ma=c['main'][0] if c['main'] else '', i=its, place=c['place']))
+out['pickComps'] = pick
+out['recipes'] = {a: [it(c) for c in recipe(a)] for a in IT if recipe(a)}
+out['components'] = [it(c) for c in STD]
 out['items'] = ITEMN
 
 # ---------------- icons -> sprite

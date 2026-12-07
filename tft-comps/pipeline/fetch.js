@@ -12,6 +12,7 @@ const CAPTURE = [
   [/tft-comps-api\/unit_items_processed/, 'mt_unit_items.json'],
   [/tft-stat-api\/units\?/, 'mt_units.json'],
   [/tft-stat-api\/traits\?/, 'mt_traits.json'],
+  [/d3\.tft\.tools\/stats2\/general\//, 'tt_stats.json'],
 ];
 
 async function visit(browser, url, textFile, htmlFile) {
@@ -43,6 +44,7 @@ async function visit(browser, url, textFile, htmlFile) {
   await visit(browser, 'https://www.metatft.com/units');
   await visit(browser, 'https://www.metatft.com/traits');
   await visit(browser, 'https://tactics.tools/tc/team-compositions', 'tt_comps.txt', 'tt_comps.html');
+  await visit(browser, 'https://tactics.tools/tc/items', null, 'tt_items.html');
   await visit(browser, 'https://tftacademy.com/tierlist/comps', null, 'academy.html');
   await visit(browser, 'https://teamfighttactics.leagueoflegends.com/zh-tw/news/', 'tw_news.txt');
   await browser.close();
