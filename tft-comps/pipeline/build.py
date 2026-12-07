@@ -405,7 +405,7 @@ def role_group(a):
     d, _ = ability(a, 2)
     desc = U.get(a + '_desc', '')
     return 'ap' if desc.count('colormagic') >= desc.count('colorphysical') else 'ad'
-threes = [a for a, u in UNITS.items() if a.startswith('DA_') and u.get('cost') == 3 and u.get('traitApiNames') and a in U]
+threes = [a for a, u in UNITS.items() if a.startswith('DA_') and u.get('cost') in (3, 4) and u.get('traitApiNames') and a in U]
 tc3 = []
 for a in threes:
     t, d = power2(a, 2); t1, d1 = power2(a, 1)
@@ -414,11 +414,11 @@ for a in threes:
     raw = (t ** 0.3) * (d ** 0.7) if grp != 'tank' else (t ** 0.7) * (d ** 0.3)
     up = unitStats.get(a) or unitStats.get(next((k for k in unitStats if k.lower() == a.lower()), ''), (None, 0))
     ui = UIP.get(a) or UIPL.get(a.lower()) or {}
-    tc3.append(dict(a=a, n=un(a), c=3, g=grp, traits=[tr(x) for x in uobj(a)['traitApiNames']], raw=raw,
+    tc3.append(dict(a=a, n=un(a), c=cost(a), g=grp, traits=[tr(x) for x in uobj(a)['traitApiNames']], raw=raw,
         tank=round(t), dps=round(d), avg=round(up[0], 2) if up[0] else None, games=up[1],
         ab=round(ability(a, 2)[0] or ability(a, 2)[1]), items=[it(x['itemName']) for x in ui.get('items', []) if 'Component' not in x['itemName']][:3]))
-for grp in ('tank', 'ap', 'ad'):
-    xs = [x for x in tc3 if x['g'] == grp]
+for cst, grp in [(c_, g_) for c_ in (3, 4) for g_ in ('tank', 'ap', 'ad')]:
+    xs = [x for x in tc3 if x['g'] == grp and x['c'] == cst]
     if not xs: continue
     lo, hi = min(x['raw'] for x in xs), max(x['raw'] for x in xs)
     av = [x['avg'] for x in xs if x['avg']]; alo, ahi = (min(av), max(av)) if av else (0, 1)

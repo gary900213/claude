@@ -118,7 +118,8 @@ h4{margin:6px 0 10px;font-size:18px}
 .roles section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
 .roles h4{margin:0 0 8px}
 .r3{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line)}
-.r3 .rk{width:26px;height:26px;font-size:13px}.r3 .ic{border:2.5px solid #2b7fd0;border-radius:8px}
+.r3 .rk{width:26px;height:26px;font-size:13px}.r3 .ic{border:2.5px solid var(--cc);border-radius:8px}
+.cbtn[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700}
 .r3 .b{flex:1;display:grid;line-height:1.3}.r3 .b small{font-size:13px;color:var(--mute)}.r3 .mini{display:flex;gap:2px;margin-top:2px}
 .r3 .sc b{font-size:22px}
 .r3 .avg b{display:inline;font-size:14px;color:var(--ink)}
@@ -211,6 +212,7 @@ const units=l=>`<div class="units">${l.map(chip).join('')}</div>`;
 const itemRows=list=>list.length?`<div class="items">${list.map(x=>`<div class="ir"><span class="who ${cc(x.c)}">${ic(x.a,28)}${esc(x.n)}</span><span class="its2">${x.i.map(i=>IT(i,24)).join('')}</span></div>`).join('')}</div>`:'';
 const stats=c=>`<div class="stats"><div><b>${f2(c.place)}</b><small>平均名次</small></div><div><b>${c.top4}%</b><small>前四率</small></div><div><b>${c.win}%</b><small>吃雞率</small></div><div><b>${c.pick!=null?c.pick:c.games.toLocaleString()}</b><small>${c.pick!=null?'每局出現':'場次'}</small></div></div>`;
 const hay=c=>[c.zh,c.en,c.main,c.n,c.tip,...(c.units||[]).flatMap(u=>[u.n,...(u.i||[]).map(iname)]),...(c.carries||[]).flatMap(x=>[x.n,...x.i.map(iname)]),...(c.augs||[]),...(c.common||[]).map(iname),...(c.builds||[]).flatMap(b=>b.i.map(iname)),...(c.comps||[]).flatMap(x=>[x.n,x.main])].filter(Boolean).join(' ').toLowerCase();
+let COST=3;
 const boardCard=(c,ones)=>`<article class="card">
   <div class="hd"><span class="rk">${c.rank}</span><div class="sc"><b>${c.score}</b><small>強度分數</small></div>
   <div class="bars">${[['旗子',c.s_stat],['羈絆',c.s_trait],['採用',c.s_use]].map(([k,v])=>`<div><span>${k}</span><i><s style="width:${v}%"></s></i><em>${v}</em></div>`).join('')}</div></div>
@@ -238,9 +240,10 @@ const V={
   ${c.builds.length?`<p class="lbl">MetaTFT 實戰三件套</p>${c.builds.map(b=>`<div class="build"><span class="its">${itsmall(b.i,30)}</span><span>${b.i.map(a=>esc(iname(a))).join('・')}</span><span class="meta">均 ${f2(b.avg)}・${b.games.toLocaleString()} 場</span></div>`).join('')}`:''}
   ${c.common.length?`<p class="lbl">常用單件（可替代）</p><div class="common">${itsmall(c.common,30)}</div><div class="aug">${c.common.map(a=>esc(iname(a))).join('、')}</div>`:''}
   ${c.academy.length?`<p class="lbl">TFT Academy 建議</p>${c.academy.map(b=>`<div class="build"><span class="its">${itsmall(b.i,30)}</span><span>${b.i.map(a=>esc(iname(a))).join('・')}</span><span class="meta">${esc(b.from)}</span></div>`).join('')}`:''}</article>`},
- mid:{intro:`<h4>3 費卡強度排名</h4>
-  <p class="sub">以 2 星計算（第三階段後段到第四階段的目標星級）。分數＝數值（含技能）60%＋平均名次 40%。平均名次是 MetaTFT 白金以上 ${M.mt} 版最近 3 天，場上有這隻英雄的對局最後的平均名次（越低越好，4.5 是平均），依職能分開比較：主坦看坦度為主，AP、AD 主C看輸出為主。</p>
-  <div class="roles">${[['tank','主坦'],['ap','AP 主C'],['ad','AD 主C']].map(([g,t])=>`<section><h4>${t}</h4>${D.threes.filter(x=>x.g===g).map((x,i)=>`<div class="r3"><span class="rk">${i+1}</span>${ic(x.a,44)}<div class="b"><b>${esc(x.n)}</b><small>${x.traits.map(esc).join('・')}</small><small>${g==='tank'?'坦度 '+x.tank.toLocaleString():'秒傷 '+x.dps}</small><small class="avg">平均名次 <b>${x.avg??'—'}</b>（${x.games?Math.round(x.games/1000)+'k 場':'—'}）</small><span class="mini">${itsmall(x.items,20)}</span></div><div class="sc"><b>${x.score}</b><small>分數</small></div></div>`).join('')}</section>`).join('')}</div>
+ mid:{intro:()=>`<h4>3 費、4 費卡強度排名</h4>
+  <p class="sub">以 2 星計算（3 費是第三階段後段到第四階段的目標，4 費是速 8 之後的目標）。分數＝數值（含技能）60%＋平均名次 40%，同費用、同職能之間比較。平均名次是 MetaTFT 白金以上 ${M.mt} 版最近 3 天，場上有這隻英雄的對局最後的平均名次（越低越好，4.5 是平均）。主坦看坦度為主，AP、AD 主C看輸出為主。</p>
+  <div class="f" role="group" aria-label="費用"><button type="button" class="cbtn" data-c="3" aria-pressed="${COST===3}">3 費卡</button><button type="button" class="cbtn" data-c="4" aria-pressed="${COST===4}">4 費卡</button></div>
+  <div class="roles">${[['tank','主坦'],['ap','AP 主C'],['ad','AD 主C']].map(([g,t])=>{const xs=D.threes.filter(x=>x.g===g&&x.c===COST);return `<section><h4>${t}</h4>${xs.length?xs.map((x,i)=>`<div class="r3"><span class="rk">${i+1}</span><span class="${cc(x.c)}">${ic(x.a,44)}</span><div class="b"><b>${esc(x.n)}</b><small>${x.traits.map(esc).join('・')}</small><small>${g==='tank'?'坦度 '+x.tank.toLocaleString():'秒傷 '+x.dps}</small><small class="avg">平均名次 <b>${x.avg??'—'}</b>（${x.games?Math.round(x.games/1000)+'k 場':'—'}）</small><span class="mini">${itsmall(x.items,20)}</span></div><div class="sc"><b>${x.score}</b><small>分數</small></div></div>`).join(''):'<p class="empty">這個費用沒有此職能的英雄。</p>'}</section>`}).join('')}</div>
   <h4 style="margin-top:28px">第三階段過渡陣容強度排名</h4>
   <p class="sub">由 TFT Academy 每套陣容推算：取最終陣容裡 3 費以下的卡，不足 6 隻用開局補，代表第三階段 6 級時場上的樣子。星級以 1、2 費 2 星、3 費 1 星計算，評分方式同二階段（數值含技能 50%、羈絆 35%、採用 15%）。</p>`,
   rows:D.stage3.map((o,i)=>({...o,rank:i+1,tier:o.comps[0].t,lv:''})),card:c=>boardCard(c)},
@@ -272,7 +275,7 @@ const fill=()=>{const v=V[cur];
  $('#tier').innerHTML='<option value="">全部階級</option>'+ts.map(t=>`<option value="${t}">${t==='X'?'特殊':t+' 階'}</option>`).join('');
  $('#tier').hidden=!ts.length||['items','early','mid'].includes(cur);$('#lv').hidden=!ls.length;
  $('#lv').innerHTML='<option value="">全部玩法</option>'+ls.map(t=>`<option>${esc(t)}</option>`).join('');
- $('#intro').innerHTML=v.intro;render()};
+ $('#intro').innerHTML=typeof v.intro==='function'?v.intro():v.intro;render()};
 const render=()=>{const v=V[cur],q=$('#q').value.trim().toLowerCase(),t=$('#tier').value,l=$('#lv').value;
  const rows=v.rows.filter(c=>(!t||c.tier===t)&&(!l||c.lv===l)&&(!q||hay(c).includes(q)));
  $('#list').innerHTML=rows.length?rows.map(v.card).join(''):'<p class="empty">沒有符合條件的陣容。</p>';
@@ -281,6 +284,7 @@ const go=k=>{if(!V[k])k='metatft';cur=k;document.querySelectorAll('#tabs button'
 $('#tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b){location.hash=b.dataset.k}});
 addEventListener('hashchange',()=>go(location.hash.slice(1)));
 ['#q','#tier','#lv'].forEach(s=>$(s).addEventListener('input',render));
+$('#intro').addEventListener('click',e=>{const b=e.target.closest('.cbtn');if(b){COST=+b.dataset.c;fill()}});
 go(location.hash.slice(1));
 
 const s=$('#prism');
