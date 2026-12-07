@@ -233,8 +233,43 @@ def stage2_star(a):
     """Realistic star level in stage 2: 1-cost units are usually 2-star, 2/3-cost usually 1-star."""
     return 2 if cost(a) <= 1 else 1
 
+def stage3_star(a):
+    """Stage 3: 1- and 2-cost units are usually 2-star, 3-cost and up usually 1-star."""
+    return 2 if cost(a) <= 2 else 1
+
+FIGHT = 15.0  # seconds of combat used to turn ability values into per-fight numbers
+SEG = re.compile(r'<(colormagic|colorphysical|colortrue|colorhealth|colorstat)>([^<]*?)</\1>')
+def ability(a, star, hp=0):
+    """Per-cast ability value parsed from the TW-Chinese description: (damage, shield/heal/HP)."""
+    desc = U.get(a + '_desc') or ULOW.get(a.lower() + '_desc') or ''
+    dmg = sus = 0.0
+    for m in SEG.finditer(desc):
+        tag, body = m.group(1), m.group(2)
+        val = 0.0
+        for part in body.split('+'):
+            nums = part.split('%i')[0].strip()
+            if '%' in nums or not re.match(r'^[\d./]+$', nums): continue
+            xs = [float(x) for x in nums.split('/') if x]
+            if xs:
+                x = xs[min(star, len(xs)) - 1]
+                val += x  # values are already resolved numbers (AD/AP/HP scaling applied)
+        if not val: continue
+        ctx = desc[max(0, m.start() - 12):m.end() + 12]
+        if tag in ('colormagic', 'colorphysical', 'colortrue'): dmg += val
+        elif tag == 'colorhealth': sus += val
+        elif tag == 'colorstat' and '護盾' in ctx: sus += val
+    return dmg, sus
+
+def casts(a):
+    st = uobj(a).get('stats') or {}; role = uobj(a).get('role') or ''
+    mana = st.get('mana') or 0; asp = st.get('attackSpeed') or 0
+    if not mana:  # manaless: passive values trigger on attack
+        return asp * FIGHT
+    rate = asp * 10 + (2 if 'Caster' in role else 0) + (6 if 'Tank' in role else 0)
+    return min(4.0, max(0.0, (FIGHT * rate + (st.get('initialMana') or 0)) / mana))
+
 def power2(a, star=None):
-    """Base stats at the given star level (default: stage-2 realistic): effective HP x DPS, ability not included."""
+    """Effective HP and DPS at the given star level (default: stage-2 realistic), ability included."""
     star = star or stage2_star(a)
     st = uobj(a).get('stats') or {}
     hp = (st.get('hp') or 0) * (1.8 ** (star - 1))
@@ -242,7 +277,11 @@ def power2(a, star=None):
     dmg = dbs[min(star, len(dbs)) - 1] or 0
     asp = st.get('attackSpeed') or 0
     res = ((st.get('armor') or 0) + (st.get('magicResist') or 0)) / 2
-    return hp * (1 + res / 100), dmg * asp * (1 + (st.get('critChance') or 0) * ((st.get('critMultiplier') or 1.4) - 1))
+    ad, asus = ability(a, star, hp); n = casts(a)
+    desc = U.get(a + '_desc') or ''
+    if '死亡時' in desc and '滿血' in desc: hp *= 1.8  # revives at full HP (minus the drain afterwards)
+    auto = dmg * asp * (1 + (st.get('critChance') or 0) * ((st.get('critMultiplier') or 1.4) - 1))
+    return (hp + asus * n) * (1 + res / 100), auto + ad * n / FIGHT
 
 def active_traits(apis):
     cnt = Counter()
@@ -324,6 +363,72 @@ for x in anc:
     x.pop('raw_p'); x.pop('raw_v')
 anc.sort(key=lambda x: -x['score'])
 out['anchors'] = anc
+# ---- stage-3 transition boards (derived: low-cost units of the final board + opener, 6 slots)
+def score_boards(boards, starf):
+    for o in boards:
+        apis = [u['a'] for u in o['units']]
+        o['traits'] = active_traits(apis)
+        pw_ = [power2(a, starf(a)) for a in apis]
+        tank = sum(x[0] for x in pw_); dps = sum(x[1] for x in pw_)
+        o['raw_stat'] = (tank * dps) ** 0.5
+        act = [t for t in o['traits'] if t.get('bp') and not t['unique'] and t.get('avg')]
+        o['raw_trait'] = sum((4.5 - t['avg']) + 0.25 * t['tier'] for t in act)
+        o['raw_use'] = len(o['comps'])
+        for u in o['units']: u['s'] = starf(u['a'])
+    for key in ('raw_stat', 'raw_trait', 'raw_use'):
+        v = [o[key] for o in boards]; lo, hi = min(v), max(v)
+        for o in boards: o[key.replace('raw_', 's_')] = round(100 * (o[key] - lo) / (hi - lo)) if hi > lo else 50
+    for o in boards:
+        o['score'] = round(0.5 * o['s_stat'] + 0.35 * o['s_trait'] + 0.15 * o['s_use'])
+        for k in ('raw_stat', 'raw_trait', 'raw_use'): o.pop(k)
+    boards.sort(key=lambda o: -o['score'])
+    return boards
+g3 = {}
+for g in ac:
+    fin = [u for u in g['finalComp'] if 1 <= cost(u['apiName']) <= 3]
+    fin.sort(key=lambda u: (-cost(u['apiName']), -len(u['items'])))
+    pick = [u['apiName'] for u in fin][:6]
+    for u in g['earlyComp']:
+        if len(pick) >= 6: break
+        if u['apiName'] not in pick: pick.append(u['apiName'])
+    if len(pick) < 4: continue
+    key = tuple(sorted(pick))
+    e = g3.setdefault(key, dict(units=[unit(a) for a in sorted(pick, key=lambda a: (-cost(a), a))], comps=[]))
+    e['comps'].append({'t': g['tier'], 'n': g['title'], 'main': un(g['mainChampion']['apiName'])})
+out['stage3'] = score_boards(list(g3.values()), stage3_star)
+# ---- 3-cost unit ranking by role
+def role_group(a):
+    r = uobj(a).get('role') or ''
+    if 'Tank' in r: return 'tank'
+    if r.startswith('DA_Role_Magic'): return 'ap'
+    if r.startswith('DA_Role_Attack'): return 'ad'
+    d, _ = ability(a, 2)
+    desc = U.get(a + '_desc', '')
+    return 'ap' if desc.count('colormagic') >= desc.count('colorphysical') else 'ad'
+threes = [a for a, u in UNITS.items() if a.startswith('DA_') and u.get('cost') == 3 and u.get('traitApiNames') and a in U]
+tc3 = []
+for a in threes:
+    t, d = power2(a, 2); t1, d1 = power2(a, 1)
+    grp = role_group(a)
+    raw = t if grp == 'tank' else d
+    raw = (t ** 0.3) * (d ** 0.7) if grp != 'tank' else (t ** 0.7) * (d ** 0.3)
+    up = unitStats.get(a) or unitStats.get(next((k for k in unitStats if k.lower() == a.lower()), ''), (None, 0))
+    ui = UIP.get(a) or UIPL.get(a.lower()) or {}
+    tc3.append(dict(a=a, n=un(a), c=3, g=grp, traits=[tr(x) for x in uobj(a)['traitApiNames']], raw=raw,
+        tank=round(t), dps=round(d), avg=round(up[0], 2) if up[0] else None, games=up[1],
+        ab=round(ability(a, 2)[0] or ability(a, 2)[1]), items=[it(x['itemName']) for x in ui.get('items', []) if 'Component' not in x['itemName']][:3]))
+for grp in ('tank', 'ap', 'ad'):
+    xs = [x for x in tc3 if x['g'] == grp]
+    if not xs: continue
+    lo, hi = min(x['raw'] for x in xs), max(x['raw'] for x in xs)
+    av = [x['avg'] for x in xs if x['avg']]; alo, ahi = (min(av), max(av)) if av else (0, 1)
+    for x in xs:
+        x['s_p'] = round(100 * (x['raw'] - lo) / (hi - lo)) if hi > lo else 50
+        x['s_m'] = round(100 * (ahi - x['avg']) / (ahi - alo)) if x['avg'] and ahi > alo else 50
+        x['score'] = round(0.6 * x['s_p'] + 0.4 * x['s_m'])
+for x in tc3: x.pop('raw')
+tc3.sort(key=lambda x: -x['score'])
+out['threes'] = tc3
 out['items'] = ITEMN
 
 # ---------------- icons -> sprite
