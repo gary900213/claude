@@ -21,8 +21,8 @@ figcaption { color:var(--fg2); font-size:.85rem; margin-top:4px; }
 table.data th, table.data td { padding:4px 10px; border-bottom:1px solid var(--line); text-align:right; white-space:nowrap; }
 </style></head><body><main>
 <h1>BTC 每日資金流與清算</h1>
-<div class="muted">更新時間：2026-12-08 18:21 UTC　·　全部使用免費公開資料</div>
-<div class="tiles"><div class="tile"><div class="lbl">紙上交易 v1 建議倉位</div><div class="val">空手</div><div class="sub">訊號日 2026-12-06　詳見 paper/</div></div><div class="tile"><div class="lbl">紙上交易 v2 建議倉位</div><div class="val">空手</div><div class="sub">訊號日 2026-12-06　詳見 paper_v2/</div></div><div class="tile"><div class="lbl">BTC 價格</div><div class="val">47,300</div><div class="sub">24h -0.30%</div></div><div class="tile"><div class="lbl">ETF 淨流入（最近交易日）</div><div class="val">+0.0M</div><div class="sub">2026-12-08　5 日合計 -847M</div></div><div class="tile"><div class="lbl">OKX 期貨持倉量</div><div class="val">$2.25B</div><div class="sub">24h -8.27%</div></div><div class="tile"><div class="lbl">資金費率（最新一期）</div><div class="val">0.0006%</div><div class="sub"></div></div><div class="tile"><div class="lbl">下方最大清算區（多單）</div><div class="val">43,397</div><div class="sub">約 $21.8M</div></div><div class="tile"><div class="lbl">上方最大清算區（空單）</div><div class="val">49,115</div><div class="sub">約 $8.6M</div></div></div>
+<div class="muted">更新時間：2026-12-09 11:17 UTC　·　全部使用免費公開資料</div>
+<div class="tiles"><div class="tile"><div class="lbl">紙上交易 v1 建議倉位</div><div class="val">空手</div><div class="sub">訊號日 2026-12-07　詳見 paper/</div></div><div class="tile"><div class="lbl">紙上交易 v2 建議倉位</div><div class="val">空手</div><div class="sub">訊號日 2026-12-07　詳見 paper_v2/</div></div><div class="tile"><div class="lbl">BTC 價格</div><div class="val">48,584</div><div class="sub">24h +1.54%</div></div><div class="tile"><div class="lbl">ETF 淨流入（最近交易日）</div><div class="val">+418.2M</div><div class="sub">2026-12-08　5 日合計 -429M</div></div><div class="tile"><div class="lbl">OKX 期貨持倉量</div><div class="val">$2.33B</div><div class="sub">24h -2.51%</div></div><div class="tile"><div class="lbl">資金費率（最新一期）</div><div class="val">0.0007%</div><div class="sub"></div></div><div class="tile"><div class="lbl">下方最大清算區（多單）</div><div class="val">43,748</div><div class="sub">約 $25.9M</div></div><div class="tile"><div class="lbl">上方最大清算區（空單）</div><div class="val">49,273</div><div class="sub">約 $10.3M</div></div></div>
 <figure><img src="img/etf_flows.png" alt="BTC 現貨 ETF 每日淨流入與累計淨流入" loading="lazy"><figcaption>BTC 現貨 ETF 每日淨流入與累計淨流入</figcaption></figure><figure><img src="img/liq_heatmap.png" alt="預估清算熱力圖（近 14 天）" loading="lazy"><figcaption>預估清算熱力圖（近 14 天）</figcaption></figure><figure><img src="img/liq_map.png" alt="預估清算地圖（現價 ±12%）" loading="lazy"><figcaption>預估清算地圖（現價 ±12%）</figcaption></figure><figure><img src="img/derivatives.png" alt="價格、持倉量、資金費率、多空比（近 14 天）" loading="lazy"><figcaption>價格、持倉量、資金費率、多空比（近 14 天）</figcaption></figure><figure><img src="img/liquidations_daily.png" alt="OKX 每日實際清算量（每天累積，歷史會越來越長）" loading="lazy"><figcaption>OKX 每日實際清算量（每天累積，歷史會越來越長）</figcaption></figure>
 <h2>近期每日數據</h2><div class="scroll"><table class="dataframe data">
   <thead>
@@ -39,14 +39,24 @@ table.data th, table.data td { padding:4px 10px; border-bottom:1px solid var(--l
   </thead>
   <tbody>
     <tr>
+      <th>2026-12-09</th>
+      <td>48,584</td>
+      <td>2.33B</td>
+      <td>0.0000%</td>
+      <td>1.78</td>
+      <td>—</td>
+      <td>—</td>
+      <td>—</td>
+    </tr>
+    <tr>
       <th>2026-12-08</th>
-      <td>47,300</td>
+      <td>47,301</td>
       <td>2.25B</td>
       <td>0.0002%</td>
-      <td>2.22</td>
-      <td>—</td>
-      <td>—</td>
-      <td>+0.0M</td>
+      <td>1.94</td>
+      <td>25.1M</td>
+      <td>16.8M</td>
+      <td>+418.2M</td>
     </tr>
     <tr>
       <th>2026-12-07</th>
@@ -54,8 +64,8 @@ table.data th, table.data td { padding:4px 10px; border-bottom:1px solid var(--l
       <td>2.41B</td>
       <td>-0.0030%</td>
       <td>2.00</td>
-      <td>25.4M</td>
-      <td>26.0M</td>
+      <td>23.5M</td>
+      <td>25.1M</td>
       <td>+214.0M</td>
     </tr>
     <tr>
@@ -167,16 +177,6 @@ table.data th, table.data td { padding:4px 10px; border-bottom:1px solid var(--l
       <td>4.5M</td>
       <td>12.8M</td>
       <td>—</td>
-    </tr>
-    <tr>
-      <th>2026-11-25</th>
-      <td>60,433</td>
-      <td>2.77B</td>
-      <td>0.0052%</td>
-      <td>2.70</td>
-      <td>24.5M</td>
-      <td>21.1M</td>
-      <td>-453.0M</td>
     </tr>
   </tbody>
 </table></div>
