@@ -34,7 +34,7 @@ import pandas as pd  # noqa: E402
 from btc_daily import charts as _style  # noqa: E402,F401 - 共用圖表樣式與中文字型
 from .carry import SPOT_BASE, SPOT_RAW  # noqa: E402
 from .gold_range import _read_ohlc  # noqa: E402
-from .history import BASE as FUT_BASE, RAW as FUT_RAW, days, fetch_many, months  # noqa: E402
+from .history import BASE as FUT_BASE, RAW as FUT_RAW, fetch_archive  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "docs" / "gold_intraday"
@@ -49,10 +49,9 @@ BLUE, ORANGE, AQUA, RED, VIOLET, TEXT_2 = "#2a78d6", "#eb6834", "#1baf7a", "#e34
 def load_15m(symbol: str, market: str) -> pd.DataFrame:
     base, raw = (SPOT_BASE, SPOT_RAW) if market == "spot" else (FUT_BASE, FUT_RAW)
     today = pd.Timestamp.now(tz="UTC").date()
-    this_month = date(today.year, today.month, 1)
-    rels = [f"monthly/klines/{symbol}/15m/{symbol}-15m-{y}-{m:02d}.zip" for y, m in months(date(2020, 1, 1), this_month)]
-    rels += [f"daily/klines/{symbol}/15m/{symbol}-15m-{d}.zip" for d in days(this_month, today - timedelta(days=1))]
-    blobs = fetch_many(rels, base=base, raw=raw)
+    blobs = fetch_archive(f"monthly/klines/{symbol}/15m/{symbol}-15m-{{y}}-{{m:02d}}.zip",
+                          f"daily/klines/{symbol}/15m/{symbol}-15m-{{d}}.zip", date(2020, 1, 1), today,
+                          base=base, raw=raw)
     x = pd.concat([_read_ohlc(b) for b in blobs])
     x = x[~x.index.duplicated()].sort_index()
     prev = x["close"].shift()
