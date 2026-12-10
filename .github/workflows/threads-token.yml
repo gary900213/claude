@@ -1,0 +1,28 @@
+name: Refresh Threads token
+
+# Threads 長效權杖 60 天到期。每週自動換一次新的，存回 GitHub Secret。
+# 需要一個有「Secrets: Read and write」權限的 fine-grained token，存成 Secret：GH_PAT_SECRETS
+on:
+  schedule:
+    - cron: "11 3 * * 1"   # 每週一 UTC 03:11（台灣 11:11）
+  workflow_dispatch: {}
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    env:
+      THREADS_ACCESS_TOKEN: ${{ secrets.THREADS_ACCESS_TOKEN }}
+      GH_TOKEN: ${{ secrets.GH_PAT_SECRETS }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Refresh and save token
+        if: env.THREADS_ACCESS_TOKEN != '' && env.GH_TOKEN != ''
+        run: |
+          pip install -q requests
+          new="$(python -m yt_finance.threads_post --refresh-token)"
+          echo "::add-mask::$new"
+          gh secret set THREADS_ACCESS_TOKEN --repo "$GITHUB_REPOSITORY" --body "$new"
+          echo "已更新 THREADS_ACCESS_TOKEN"

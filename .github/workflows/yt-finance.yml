@@ -31,6 +31,7 @@ jobs:
     timeout-minutes: 40
     env:
       YT_REFRESH_TOKEN: ${{ secrets.YTF_REFRESH_TOKEN }}
+      THREADS_ACCESS_TOKEN: ${{ secrets.THREADS_ACCESS_TOKEN }}
     steps:
       - uses: actions/checkout@v4
 
@@ -90,6 +91,32 @@ jobs:
           YT_CATEGORY: "27"
           YT_PUBLISHED_FILE: yt_finance/published.json
         run: python -m yt_calm.upload "${{ steps.make.outputs.dir }}"
+
+      # Threads：先把圖片推到 threads-media 分支（只保留最新一批），再用公開網址發串文
+      - name: Post to Threads
+        if: >-
+          steps.make.outputs.skip == 'false' && env.THREADS_ACCESS_TOKEN != '' &&
+          contains(vars.THREADS_KINDS || 'daily,guide,macro', steps.kind.outputs.kind)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          dir="${{ steps.make.outputs.dir }}"
+          id="$(basename "$dir")"
+          tmp="$(mktemp -d)"
+          mkdir -p "$tmp/$id"
+          cp "$dir"/threads/*.png "$tmp/$id"/ 2>/dev/null || true
+          (
+            cd "$tmp"
+            git init -q -b threads-media
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -A
+            git commit -qm "threads media $id" --allow-empty
+            git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" threads-media
+          )
+          sleep 15
+          export THREADS_IMAGE_BASE="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/threads-media/$id"
+          python -m yt_finance.threads_post "$dir"
 
       - name: Record published video
         run: |

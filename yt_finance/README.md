@@ -130,7 +130,25 @@
 python -m yt_finance.make daily --threads-only
 ```
 
-GitHub Actions 每次執行都會把串文和影片一起放進 Artifacts，可以下載檢查。等 Threads 帳號和 API 準備好，再加上自動發文的步驟。
+GitHub Actions 每次執行都會把串文和影片一起放進 Artifacts，可以下載檢查。
+
+### 自動發到 Threads
+
+設定好 Secret `THREADS_ACCESS_TOKEN` 之後，每次產片會自動發串文（`threads_post.py`）：
+
+1. 圖片推到 repo 的 `threads-media` 分支。只保留最新一批，所以 repo 不會越來越大。
+2. 用 `raw.githubusercontent.com` 的公開網址，透過 Threads API 依序發主文和回覆。
+3. 發過的會記在 `published.json`，重跑不會重複發。
+
+預設只發 `daily`、`guide`、`macro`，Shorts 的主題和完整版重複，所以不發。要改的話，到 Repo Variables 設定 `THREADS_KINDS`，例如 `daily,guide,macro,lesson`。
+
+權杖每 60 天到期。`.github/workflows/threads-token.yml` 每週會自動換新，但需要一個 fine-grained token（權限：這個 repo 的 Secrets 讀寫），存成 Secret `GH_PAT_SECRETS`。
+
+本機預覽會發哪些內容：
+
+```bash
+python -m yt_finance.threads_post out/yt_finance/<id> --dry-run
+```
 
 ## 資料來源（都免費、不需要 API key）
 
