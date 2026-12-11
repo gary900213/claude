@@ -1,0 +1,2 @@
+session,minutes,trades,btc_move,spread_median,versions
+2026-12-11 13:55,66,6,-0.0178574,2.15455e-06,C_隨機對照=v0;D_開盤區間突破=v1;E_VWAP回歸掛單=v1;F_30分反轉=v2;G_30分反轉掛單=v2

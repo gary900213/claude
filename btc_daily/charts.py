@@ -28,7 +28,7 @@ plt.rcParams.update({
     "xtick.color": TEXT_2, "ytick.color": TEXT_2, "axes.grid": True, "grid.color": GRID,
     "grid.linewidth": 0.6, "axes.spines.top": False, "axes.spines.right": False,
     "font.size": 10, "axes.titlesize": 12, "axes.titleweight": "bold", "axes.titlelocation": "left",
-    "font.sans-serif": ["Noto Sans CJK TC", "Noto Sans CJK JP", "Microsoft JhengHei",
+    "font.sans-serif": ["Noto Sans CJK TC", "WenQuanYi Zen Hei", "Noto Sans CJK JP", "Microsoft JhengHei",
                         "PingFang TC", "Heiti TC", "DejaVu Sans"],
     "axes.unicode_minus": False,
 })
