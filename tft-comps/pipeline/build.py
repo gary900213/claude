@@ -158,11 +158,13 @@ for k, l in enumerate(ttxt):
     if l == 'Place' and k > 4 and ttxt[k - 4] == 'Core':
         try: pl = float(ttxt[k + 1])
         except ValueError: continue
-        for c in tac:
-            if abs(c['place'] - pl) < 0.006:
+        cand = [c for c in tac if not c.get('_named') and abs(c['place'] - pl) < 0.006]
+        for c in cand[:1]:
+                c['_named'] = True
                 c['zh'] = ttxt[k - 5]
                 c['lv'] = ttxt[k + 6].replace('Level ', '').replace(' Reroll', '級D牌').replace('Fast ', '速')
                 c['note'] = {'Items Dependent': '吃裝備', 'Consistent': '穩定吃分'}.get(ttxt[k + 7], ttxt[k + 7])
+for c in tac: c.pop('_named', None)
 out['tactics'] = tac; out['meta']['ttGames'] = tt['count']
 
 # ---------------- consensus by main carry
