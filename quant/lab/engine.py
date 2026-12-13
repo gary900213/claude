@@ -22,6 +22,7 @@ SESSION_HOURS = (14,)     # 每天的交易時段（UTC 小時）；14:00–15:0
 START_EQUITY = 10_000.0   # 每個策略的虛擬帳戶起始資金（USDT）
 RISK_PER_TRADE = 0.01     # 每筆停損時最多虧帳戶的 1%
 MAX_LEVERAGE = 3.0
+NO_ENTRY_AFTER_MIN = 50   # 時段最後 10 分鐘不開新倉（避免進場幾分鐘就被強制平倉、白付手續費）
 
 
 def atr(bars: pd.DataFrame, n: int = 14) -> float:
@@ -97,7 +98,7 @@ class VwapReversion(Strategy):
 
 class RandomControl(Strategy):
     """C 隨機對照：平均每小時進場一次、方向隨機，停損停利同 A。"""
-    name, version = "C_隨機對照", "v0"
+    name, version = "C_隨機對照", "v0.1"
     p, stop_atr, rr, max_hold = 1 / 60, 2.0, 1.5, 60
 
     def decide(self, bars, rng):
@@ -111,7 +112,7 @@ class RandomControl(Strategy):
 
 class OpeningRange(Strategy):
     """D 開盤區間突破：交易時段前 15 分鐘的高低點當區間，之後收盤突破就順勢，停損在區間另一端，停利 1R，每天最多一筆。"""
-    name, version = "D_開盤區間突破", "v1"
+    name, version = "D_開盤區間突破", "v1.1"
     range_min, rr, max_hold = 15, 1.0, 45
 
     def decide(self, bars, rng):
@@ -138,7 +139,7 @@ class OpeningRange(Strategy):
 
 class VwapReversionMaker(VwapReversion):
     """E VWAP 回歸（掛單版）：同 B，但進場與停利都用限價單（掛單手續費 0.02%），停損仍是市價。"""
-    name, version = "E_VWAP回歸掛單", "v1"
+    name, version = "E_VWAP回歸掛單", "v1.1"
 
     def decide(self, bars, rng):
         p = super().decide(bars, rng)
@@ -261,7 +262,7 @@ class Book:
             elif p.bars_held >= p.max_bars:
                 self._close(t, float(bar["close"]), "時間到")
         # 3) 沒有持倉時問策略要不要進場（下一根開盤執行）
-        in_session = t.hour in self.strategy.hours and not (t.minute == 59)
+        in_session = t.hour in self.strategy.hours and t.minute < NO_ENTRY_AFTER_MIN
         if self.pos is None and len(bars) >= self.strategy.warmup and in_session:
             self.pending = self.strategy.decide(bars, self.rng)
 
