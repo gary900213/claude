@@ -1,6 +1,7 @@
 """短線交易實驗室的執行入口。
 
     python -m quant.lab.run live --minutes 60     # 即時紙上交易（OKX 公開數據，1 分鐘 K 棒）
+    python -m quant.lab.run live --minutes 66 --since "2026-12-17 13:55"   # 中途中斷後重啟並補跑
     python -m quant.lab.run backtest --days 90    # 用幣安歷史 1 分鐘數據回測同一套策略
     python -m quant.lab.run report                # 重新產生 docs/lab/README.md
 
@@ -132,25 +133,26 @@ def load_accounts() -> dict:
     return json.loads(ACCOUNTS.read_text(encoding="utf-8")) if ACCOUNTS.exists() else {}
 
 
-def cmd_live(minutes: int) -> int:
+def cmd_live(minutes: int, since: str | None = None) -> int:
+    """since（UTC，例如 "2026-12-17 13:55"）：中途重啟用。since 之後已收盤的 K 棒會先逐根重播，
+    再接著即時跑到 since + minutes，結果等同從 since 開始不中斷地跑。"""
     rng_seed = int(datetime.now(timezone.utc).strftime("%Y%m%d"))
     books = [Book(S(), np.random.default_rng(rng_seed)) for S in STRATEGIES]
     acc = load_accounts()
     for b in books:  # 虛擬帳戶的淨值逐日延續
         b.equity = float(acc.get(b.strategy.name, START_EQUITY))
     bars = okx_candles(300)
-    start = datetime.now(timezone.utc)
+    start = (datetime.strptime(since, "%Y-%m-%d %H:%M").replace(tzinfo=timezone.utc)
+             if since else datetime.now(timezone.utc))
     end = start + timedelta(minutes=minutes)
     spreads = []
-    print(f"[lab] 即時紙上交易開始 {start:%Y-%m-%d %H:%M} UTC，{minutes} 分鐘；暖機 {len(bars)} 根", flush=True)
-    while datetime.now(timezone.utc) < end:
-        now = time.time()
-        time.sleep(max(1.0, 60 - now % 60 + 3))  # 每分鐘收盤後 3 秒抓一次
-        try:
-            new = okx_candles(5)
-        except Exception as e:  # noqa: BLE001 - 網路偶發錯誤不中斷
-            print(f"[lab] 抓資料失敗：{e}", flush=True)
-            continue
+    replay = bars[bars.index >= pd.Timestamp(start)]
+    bars = bars[bars.index < pd.Timestamp(start)]
+    print(f"[lab] 即時紙上交易開始 {start:%Y-%m-%d %H:%M} UTC，{minutes} 分鐘；暖機 {len(bars)} 根"
+          + (f"；補跑 {len(replay)} 根" if len(replay) else ""), flush=True)
+
+    def feed(new):
+        nonlocal bars
         new = new[new.index > bars.index[-1]]
         for t, row in new.iterrows():
             bars = pd.concat([bars, row.to_frame().T.astype(float)]).tail(400)
@@ -161,6 +163,17 @@ def cmd_live(minutes: int) -> int:
                 if after != before:
                     state = "持倉中" if b.pos else "空手"
                     print(f"[lab] {t:%H:%M} {b.strategy.name}：{state}，已完成 {len(b.trades)} 筆", flush=True)
+
+    feed(replay[replay.index < pd.Timestamp(end)])
+    while datetime.now(timezone.utc) < end:
+        now = time.time()
+        time.sleep(max(1.0, 60 - now % 60 + 3))  # 每分鐘收盤後 3 秒抓一次
+        try:
+            new = okx_candles(5)
+        except Exception as e:  # noqa: BLE001 - 網路偶發錯誤不中斷
+            print(f"[lab] 抓資料失敗：{e}", flush=True)
+            continue
+        feed(new[new.index < pd.Timestamp(end)])
         sp = okx_spread()
         if sp is not None:
             spreads.append(sp)
@@ -276,12 +289,13 @@ def main(argv=None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("live")
     p.add_argument("--minutes", type=int, default=60)
+    p.add_argument("--since", help="中途重啟：原本的開始時間（UTC，\"YYYY-MM-DD HH:MM\"），之前錯過的 K 棒會補跑")
     p = sub.add_parser("backtest")
     p.add_argument("--days", type=int, default=365)
     sub.add_parser("report")
     a = ap.parse_args(argv)
     if a.cmd == "live":
-        return cmd_live(a.minutes)
+        return cmd_live(a.minutes, a.since)
     if a.cmd == "backtest":
         return cmd_backtest(a.days)
     return cmd_report()
