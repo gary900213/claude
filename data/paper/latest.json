@@ -1,16 +1,15 @@
 {
-  "signal_date": "2026-12-16",
-  "generated_at_utc": "2026-12-17 13:00",
+  "signal_date": "2026-12-17",
+  "generated_at_utc": "2026-12-18 12:42",
   "target_pos": 0.0,
-  "close": 44020.3,
+  "close": 44820.2,
   "trend": -1.0,
-  "vol_scale": 0.4929,
-  "ls_z90": 1.013,
-  "oi_z90": 2.38,
+  "vol_scale": 0.4894,
+  "ls_z90": 0.134,
+  "oi_z90": 1.873,
   "reasons_flat": [
     "趨勢分數 ≤ 0（不做多）",
-    "散戶多空比 z = 1.01 > 1（過度看多）",
-    "持倉量水位 z = 2.38 > 1（槓桿偏高）"
+    "持倉量水位 z = 1.87 > 1（槓桿偏高）"
   ],
   "strategy": {
     "trend_lookbacks": [
