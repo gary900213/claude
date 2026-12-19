@@ -1,10 +1,10 @@
 {
-  "updated_utc": "2026-12-19 17:01",
+  "updated_utc": "2026-12-19 21:16",
   "status": {
-    "K 線": "✅ binance-futures",
-    "持倉量": "✅ binance",
-    "資金費率": "✅ binance",
-    "多空比": "✅ binance",
+    "K 線": "✅ okx-swap",
+    "持倉量": "✅ okx",
+    "資金費率": "✅ okx",
+    "多空比": "✅ okx",
     "ETF 資金流": "✅ ok",
     "OKX 清算單": "✅ ok"
   }
