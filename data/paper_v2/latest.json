@@ -1,12 +1,12 @@
 {
-  "signal_date": "2026-12-24",
-  "generated_at_utc": "2026-12-25 13:43",
+  "signal_date": "2026-12-25",
+  "generated_at_utc": "2026-12-26 12:59",
   "target_pos": 0.0,
-  "close": 49185.3,
-  "trend": -0.333333,
-  "vol_scale": 0.508,
-  "ls_z90": -0.888,
-  "oi_z90": 1.864,
+  "close": 49879.4,
+  "trend": -0.3333333333333333,
+  "vol_scale": 0.5105,
+  "ls_z90": -1.139,
+  "oi_z90": 1.869,
   "reasons_flat": [
     "趨勢分數 ≤ 0（不做多）"
   ],
